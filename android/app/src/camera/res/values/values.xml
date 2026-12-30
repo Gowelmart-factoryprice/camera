@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GoWelMart GPS Camera</string>
+    <color name="bg">#0b1220</color>
+    <color name="ink">#ffffff</color>
+    <color name="mut">#b6c2d4</color>
+    <color name="second">#1e293b</color>
+    <color name="icon_bg">#0f766e</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+</resources>

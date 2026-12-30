@@ -3,6 +3,7 @@ name: Android app
 on:
   workflow_dispatch:
   push:
+    branches-ignore: [main]
     paths: ['android/**', '.github/workflows/android.yml']
 permissions:
   contents: read
@@ -20,18 +21,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }
       - run: |
-          G="gradle -p android --console=plain"
-          $G :app:assembleRelease :app:lintRelease :app:assembleDebug
-          O=android/app/build/outputs/apk; mkdir -p "$O/newer"
-          mv $O/debug/app-debug.apk $O/newer/old.apk; $G :app:assembleDebug -PtestCode=2; mv $O/debug/app-debug.apk $O/newer/app-newer.apk; mv $O/newer/old.apk $O/debug/app-debug.apk
-      - run: ls -l android/app/build/outputs/apk/*/ && sha256sum android/app/build/outputs/apk/release/*.apk
+          G="gradle -p android --console=plain"; O=android/app/build/outputs/apk; mkdir -p apk
+          $G assembleRelease lintCameraRelease lintPurchaseRelease lintWarehouseRelease assembleDebug
+          for f in camera purchase warehouse; do cp $O/$f/release/app-$f-release-unsigned.apk apk/$f-unsigned.apk; cp $O/$f/debug/app-$f-debug.apk apk/$f-test.apk; done
+          $G assembleDebug -PtestCode=2
+          for f in camera purchase warehouse; do cp $O/$f/debug/app-$f-debug.apk apk/$f-test-newer.apk; done; ls -l apk
       - uses: actions/upload-artifact@v4
-        with: { name: apk, path: 'android/app/build/outputs/apk/*/*.apk' }
+        with: { name: apk, path: apk }
   phone:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 14
-    strategy: { fail-fast: false, matrix: { include: [{ api: 34, test: place }, { api: 36, test: place }, { api: 34, test: camera }, { api: 36, test: camera }, { api: 30, test: update }, { api: 34, test: update }, { api: 36, test: update }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ api: 36, test: purchase }, { api: 34, test: warehouse }, { api: 30, test: purchase }, { api: 36, test: camera }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,7 +52,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots ${{ matrix.test == 'update' && 'apk/newer/app-newer.apk' || matrix.test == 'place' && 'place' || '' }} 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
+          script: sh android/test/run.sh ${{ matrix.test }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'shots-${{ matrix.test }}-${{ matrix.api }}', path: shots }
@@ -67,5 +68,5 @@ jobs:
         with: { path: all }
       - run: |
           (cd all && zip -qr ../build.zip .)
-          gh release delete android-build --yes 2>/dev/null || true
-          gh release create android-build build.zip --draft --title "Android build ${{ github.run_number }} (unsigned, for the maintainer)" --notes "Commit ${{ github.sha }}. Tests on the virtual phone: ${{ needs.phone.result }}."
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^android-build' | while read t; do gh release delete "$t" --yes; done || true
+          gh release create android-build-${{ github.run_id }} build.zip --draft --title "Android build ${{ github.run_number }} (unsigned, for the maintainer)" --notes "Commit ${{ github.sha }}. Tests on the virtual phone: ${{ needs.phone.result }}."
