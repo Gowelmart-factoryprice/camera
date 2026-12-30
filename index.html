@@ -18,6 +18,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 .ic{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:none;padding:0}.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ic.on{background:var(--amb);color:#1f1300}
 #see{flex:1;min-height:0;position:relative;background:#000;overflow:hidden;touch-action:none}#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#v.me{transform:scaleX(-1)}
 #zm{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);min-width:52px;height:36px;border:0;border-radius:99px;background:rgba(11,18,32,.7);font-weight:700;font-size:14px}
+#lc{position:absolute;left:8px;right:8px;bottom:8px;max-width:460px;margin:0 auto;max-height:calc(100% - 16px);overflow:auto;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}#lc b{font-size:16px}#lc p b{font-size:inherit}#lc p{margin:4px 0 0;font-size:14px;color:var(--mut)}#lc .lb{display:flex;gap:8px;align-items:center;margin-top:12px}#lc .lb .b{flex:1}#lc .lb .go{flex:1.8}geolocation{flex:1.4;height:48px;border-radius:12px;background:#14b8a6;color:#04201d;font-size:15px}
 #hn{position:absolute;left:8px;right:8px;top:8px;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;border-radius:12px;background:var(--amb);color:#1f1300;font-size:14px;font-weight:600;line-height:1.35}#hn span{flex:1}#hn button{flex:none;width:44px;height:44px;border:0;background:none;font-size:24px;line-height:1}
 #fx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#fx.go{animation:fx .3s}@keyframes fx{0%{opacity:.8}100%{opacity:0}}
 #no{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;background:var(--bg)}#no p{margin:0;max-width:340px;color:var(--mut)}#no b{font-size:18px}
@@ -41,7 +42,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 </style></head><body>
 <div class="scr" id="cam">
   <div class="bar"><b>GoWelMart KPI GPS Camera</b><button class="ic" id="fl" aria-label="Light" hidden><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg></button><button class="ic" id="mb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
-  <div id="see"><video id="v" autoplay playsinline muted></video><button id="zm" hidden>1x</button><div id="no" hidden></div><div id="hn" hidden><span id="hnt"></span><button id="hnx" aria-label="Close">&times;</button></div><div id="fx"></div></div>
+  <div id="see"><video id="v" autoplay playsinline muted></video><button id="zm" hidden>1x</button><div id="lc" role="alertdialog" aria-label="Location" hidden></div><div id="no" hidden></div><div id="hn" hidden><span id="hnt"></span><button id="hnx" aria-label="Close">&times;</button></div><div id="fx"></div></div>
   <div id="inf"><div class="t" id="i1"></div><div class="a" id="i2">Finding the location...</div><div class="p" id="i3"></div><div class="p" id="i4" style="font-size:11px;margin:0"></div></div>
   <div id="ctl"><button id="th" aria-label="Photos"></button><button id="sh" aria-label="Take photo" disabled></button><button class="ic" id="fp" aria-label="Other camera"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/></svg></button></div>
 </div>
@@ -102,8 +103,22 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // ---- the position ----
   var GP = [], gw = null, gs = '';
   function got(g){ gs = 'granted'; GP.push({ t:g.timestamp > 1e12 ? g.timestamp : Date.now(), y:g.coords.latitude, x:g.coords.longitude, r:g.coords.accuracy }); if (GP.length > 200) GP.shift(); live(); }
-  function gpsOn(){ if (!navigator.geolocation){ gs = 'denied'; return; } if (gw===null) gw = navigator.geolocation.watchPosition(got, function(e){ gs = e.code===1 ? 'denied' : 'none'; live(); }, { enableHighAccuracy:true, maximumAge:0, timeout:30000 }); }
+  function gpsOn(){ if (!navigator.geolocation){ gs = 'denied'; return; } if (gw===null) gw = navigator.geolocation.watchPosition(got, function(e){ gs = e.code===1 ? 'denied' : e.code===2 ? 'off' : 'none'; live(); }, { enableHighAccuracy:true, maximumAge:0, timeout:30000 }); }
   function gpsOff(){ if (gw!==null) navigator.geolocation.clearWatch(gw); gw = null; }
+  // ---- location off or not allowed: a card asks for it at once. The question itself is always the browser's or the phone's own; after a tap the phone can also offer to switch location on (Chrome does that only after a tap).
+  // Newer Chrome has its own location button, which can also undo an earlier "Block": then that one is used
+  var lcK = '', lcS = '', lcN = 0, lcT = 0, lcF = 0, OWN = 'HTMLGeolocationElement' in window;
+  function gpsAgain(){ gpsOff(); gs = ''; GP = []; gpsOn(); live(); }
+  function lcAsk(then){ if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name:'geolocation' }).then(function(p){ then(p.state); }, function(){ then(''); }); else then(''); }
+  function loc(){
+    var e = $('lc'), on = (gs==='denied' || gs==='off') && !best(Date.now()) && $('no').hidden && Date.now()-lcN > 6e5; e.hidden = !on; if (!on){ lcK = ''; return; }
+    if (Date.now()-lcT > 2500 && !document.hidden){ lcT = Date.now(); lcAsk(function(s){ var w = lcS; lcS = s; if (s==='granted' && (w!=='granted' || Date.now()%3===0) && gs==='denied') gpsAgain(); }); }      // switched on or allowed meanwhile
+    var blk = lcS==='denied', st1 = blk && (!OWN || lcF), k = 'k'+blk+st1; if (k===lcK) return; lcK = k;
+    e.innerHTML = '<b>'+(blk ? 'Location is blocked or off' : 'Location is off')+'</b><p>The photo needs it for the address.'+(st1 ? '</p><p>'+(ios ? 'Open the phone\'s Settings > Privacy & Security > Location Services. Switch it on, and set Safari Websites to <b>While Using</b>. Then come back here.' : /Android/.test(UA) ? '1. Swipe down from the top of the phone and switch on <b>Location</b>.<br>2. '+(APP ? 'Hold this app\'s icon, tap <b>App info</b>, then Permissions' : 'Tap the sign left of the page\'s address, then Permissions')+', and allow <b>Location</b>.' : 'Click the sign left of the page\'s address and allow <b>Location</b>. It must also be on in the computer\'s settings.') : '')+'</p>'
+      + '<div class="lb">'+(OWN ? '<geolocation accuracymode="precise" id="lco"></geolocation>' : '<button class="b go" id="lcb">'+(blk ? 'Try again' : 'Turn on location')+'</button>')+'<button class="b" id="lcx">Not now</button></div>';
+    if (OWN) $('lco').addEventListener('location', function(v){ if (v.target.position){ gpsAgain(); got(v.target.position); } else { lcF = 1; gpsAgain(); } }); else $('lcb').onclick = gpsAgain;
+    $('lcx').onclick = function(){ lcN = Date.now(); loc(); };
+  }
   // the best one around the moment of the photo; every second of age counts like 1.5 m, so a walk does not give the place of a minute ago
   function best(ms){ var c = function(g){ return g.r+Math.abs(g.t-ms)*.0015; }; return GP.filter(function(g){ return Math.abs(g.t-ms) <= 60000; }).sort(function(a, b){ return c(a)-c(b); })[0]||null; }
   function gpsAt(ms){ var t0 = Date.now(); if (navigator.geolocation && gs!=='denied' && !GP.some(function(g){ return ms-g.t < 15000; })) navigator.geolocation.getCurrentPosition(got, function(){}, { enableHighAccuracy:true, maximumAge:0, timeout:12000 });      // a phone lying still may have sent none lately
@@ -140,9 +155,9 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
       var w = place(o.R, g.r); LR = { g:g, R:o.R, a:w.a }; if (!w.a) throw new Error('No address is known here.'); if (!o.part){ AD.push({ y:g.y, x:g.x, r:g.r, a:w.a }); if (AD.length > 60) AD.shift(); } return { a:w.a };
     }).catch(function(e){ if (e.key) return keyAsk(1).then(function(n){ return n && key() && key()!==k0 ? addr(g) : { e:e.message }; }); return { e:/address|Geoapify/.test(e.message) ? e.message : 'No internet for the address.' }; });
   }
-  var NOLOC = 'Location is not allowed. Allow it for this page in the '+(ios ? 'phone\'s settings.' : 'browser\'s site settings.');
-  function live(){                                                                                                           // the lines under the picture, the same as on the photo
-    var g = best(Date.now()), a = $('i2'), p = $('i3'); if (!g){ a.className = 'a'+(gs==='denied' ? ' w' : ''); a.textContent = gs==='denied' ? NOLOC : gs==='none' ? 'No location yet. Is it switched on in the phone?' : 'Finding the location...'; p.textContent = ''; return; }
+  var NOLOC = 'Location is off or not allowed.';
+  function live(){ loc();                                                                                                          // the lines under the picture, the same as on the photo
+    var g = best(Date.now()), a = $('i2'), p = $('i3'); if (!g){ a.className = 'a'+(gs==='denied' ? ' w' : ''); a.textContent = gs==='denied' ? NOLOC : gs==='none' || gs==='off' ? 'No location yet. Is it switched on in the phone?' : 'Finding the location...'; p.textContent = ''; return; }
     p.textContent = 'Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)';
     var sh = atShop(g); if (sh) LA = { y:g.y, x:g.x, r:g.r, a:sh.a, shop:1 }; else if (LA && LA.shop) LA = null; $('i4').textContent = LA && LA.a && !sh && far(LA, g) <= 25 ? CREDIT : ''; if (g.r > 200){ a.className = 'a'; a.textContent = 'Still rough, getting a better position...'; return; }
     var ok = LA && far(LA, g) <= 25, e = ok && LA.e, ago = Date.now()-lt; a.className = 'a'+(e ? ' w' : ''); a.textContent = !ok ? 'Finding the address...' : LA.a || (e==='nokey' ? 'No address on this phone yet. Open the camera link you were sent, once.' : e+' The photo gets the position.');
@@ -315,7 +330,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   $('mn').addEventListener('change', function(e){ if (e.target.id==='au') put('gwcam_auto', e.target.checked ? '1' : '0'); });
 
   // ---- start; everything rests while the app is not on the screen ----
-  function wake(){ t0 = Date.now(); LA = null; clock(); camOn(); gpsOn(); keyAsk(); hint(); live(); newer(); }
+  function wake(){ t0 = Date.now(); LA = null; lcN = 0; clock(); camOn(); gpsOn(); keyAsk(); hint(); live(); newer(); }
   // an app left open for days gets the new version when it comes back, but never while a photo or the menu is open
   var tag = ''; function newer(){ if (!HOME) return; fetch(location.pathname, { method:'HEAD', cache:'no-store' }).then(function(r){ var e = r.ok && (r.headers.get('last-modified')||r.headers.get('etag')); if (!e) return; if (tag && e!==tag && !document.hidden && $('vw').hidden && $('mn').hidden && !$('sh').matches(':active') && !P.some(function(x){ return x.wait; })) location.reload(); else if (!tag) tag = e; }).catch(function(){}); }
   document.addEventListener('visibilitychange', function(){ if (document.hidden){ camOff(); gpsOff(); } else wake(); });
