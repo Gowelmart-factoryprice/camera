@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <!-- GoWelMart KPI GPS Camera: our own GPS camera. The phone's camera takes the picture; the time, the GPS position and the address (Geoapify) go in a strip below it. Photos stay on the phone.
-     This file holds no key. The Geoapify key comes by itself on a phone that has the purchase page (same website, so the same memory; asked again from the private Sheet once a day),
-     or with the private camera link (#geo=..., "Send this app"), opened once. Only the position goes to Geoapify, nothing else. -->
+     At the saved shop the saved address is used, elsewhere Geoapify's. This file holds neither the key nor the address. Both come by itself on a phone that has the purchase page (same website, so the same memory; asked again from the private Sheet once a day),
+     or with the private camera link (#cam=..., older ones #geo=... with the key only, "Send this app"), opened once. Only the position goes to Geoapify, nothing else. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b1220">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="GoWelMart KPI GPS Camera">
@@ -61,15 +61,21 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // ---- the Geoapify key: gwq_geo and gwq_link are the purchase page's own names, so a phone that has that page needs nothing here ----
   var KEY = /^[\w-]{16,80}$/, b64 = function(s){ return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   function key(){ var k = get('gwq_geo')||''; return KEY.test(k) ? k : ''; }
-  function myLink(){ return location.href.split(/[?#]/)[0]+(key() ? '#geo='+b64(key()) : ''); }
-  function linkIn(){ try{ var m = location.hash.match(/^#geo=([\w-]+)$/), k = m && atob(m[1].replace(/-/g, '+').replace(/_/g, '/')); if (k && KEY.test(k) && !(get('gwq_link') && key()) && k!==key()){ put('gwq_geo', k); return 1; } }catch(e){} return 0; }
+  // the shop: { a:address, y, x }, the purchase page's own too. Used within 60 m of it (and the position's own error, 100 m at most), the same rule as there
+  function okPl(p){ return !!p && typeof p.a==='string' && p.a.length > 4 && typeof p.y==='number' && typeof p.x==='number' && Math.abs(p.y) <= 90 && Math.abs(p.x) <= 180; }
+  function shop(){ try{ var p = JSON.parse(get('gwq_place')||'null'); return okPl(p) ? p : null; }catch(e){ return null; } }
+  function atShop(g){ var p = shop(); return p && g && g.r <= 200 && far(g, p) <= 60+Math.min(g.r, 100) ? p : null; }
+  function myLink(){ var o = shop()||{}; if (key()) o.k = key(); return location.href.split(/[?#]/)[0]+(o.k || o.a ? '#cam='+b64(unescape(encodeURIComponent(JSON.stringify(o)))) : ''); }
+  // a link fills in what is missing; on a phone with the purchase page's link the Sheet knows better
+  function linkIn(){ try{ var m = location.hash.match(/^#(geo|cam)=([\w-]+)$/); if (!m) return 0; var t = atob(m[2].replace(/-/g, '+').replace(/_/g, '/')), o = m[1]==='geo' ? { k:t } : JSON.parse(decodeURIComponent(escape(t))), own = !!get('gwq_link'), n = 0;
+    if (KEY.test(o.k||'') && !(own && key()) && o.k!==key()){ put('gwq_geo', o.k); n = 1; } if (okPl(o) && !(own && shop())){ var v = JSON.stringify({ a:o.a.slice(0, 300), y:o.y, x:o.x }); if (v!==get('gwq_place')){ put('gwq_place', v); n = 1; } } return n; }catch(e){ return 0; } }
   linkIn(); if (!ios && location.hash) history.replaceState(null, '', location.pathname);                                    // an iPhone's home screen icon copies the address and has a memory of its own, so the link stays there
   var kp = null;
   function keyAsk(now){                                                                                                      // once a day, or when Geoapify refuses the key: the Sheet says which key is right
     var A = (get('gwq_link')||'').split('.'); if (A.length!==2 || !/^[\w-]{20,}$/.test(A[0])) return Promise.resolve(0); if (kp) return kp; var last = +get('gwcam_asked')||0;
-    if (Date.now()-last < (now ? 6e5 : key() ? 864e5 : 6e4)) return Promise.resolve(0); put('gwcam_asked', String(Date.now()));
+    if (Date.now()-last < (now ? 6e5 : !key() ? 6e4 : shop() ? 864e5 : 36e5)) return Promise.resolve(0); put('gwcam_asked', String(Date.now()));
     return kp = fetch('https://script.google.com/macros/s/'+A[0]+'/exec?p=1', { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'list', from:new Date(Date.now()+198e5).toISOString().slice(0, 10), tok:A[1] }) }).then(function(r){ return r.json(); })
-      .then(function(j){ kp = null; var k = j.ok && j.set && j.set.k, was = key(); if (k==='off') put('gwq_geo', null); else if (k && KEY.test(k)) put('gwq_geo', k); if (key()!==was){ LA = null; lt = 0; live(); return 1; } return 0; }).catch(function(){ kp = null; return 0; });
+      .then(function(j){ kp = null; var k = j.ok && j.set && j.set.k, was = key(); if (k==='off') put('gwq_geo', null); else if (k && KEY.test(k)) put('gwq_geo', k); var p = j.ok && j.set && j.set.p, w0 = get('gwq_place'); if (okPl(p)) put('gwq_place', JSON.stringify(p)); if (key()!==was || get('gwq_place')!==w0){ LA = null; lt = 0; live(); return 1; } return 0; }).catch(function(){ kp = null; return 0; });
   }
 
   // ---- the position ----
@@ -102,6 +108,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // a road can be told by its middle point, which may be far away: then its outline must hold the position
   function inBox(o, y, x){ var b = o.bbox, m = .0005; return !!b && y >= b.lat1-m && y <= b.lat2+m && x >= b.lon1-m && x <= b.lon2+m; }
   function addr(g){
+    var sh = atShop(g); if (sh) return Promise.resolve({ a:sh.a, shop:1 });
     if (!key()) return Promise.resolve({ e:'nokey' }); if (g.r > 200) return Promise.resolve({ e:'The position is too rough for an address (within '+Math.round(g.r)+' m).' });
     var had = AD.filter(function(o){ return far(o, g) <= 15 && (o.r <= 60)===(g.r <= 60); }).sort(function(a, b){ return far(a, g)-far(b, g); })[0]; if (had) return Promise.resolve({ a:had.a });
     var k0 = key(), one = function(more){ var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 7000), end = function(){ clearTimeout(t); };
@@ -116,12 +123,12 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function live(){                                                                                                           // the lines under the picture, the same as on the photo
     var g = best(Date.now()), a = $('i2'), p = $('i3'); if (!g){ a.className = 'a'+(gs==='denied' ? ' w' : ''); a.textContent = gs==='denied' ? NOLOC : gs==='none' ? 'No location yet. Is it switched on in the phone?' : 'Finding the location...'; p.textContent = ''; return; }
     p.textContent = 'Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)';
-    $('i4').textContent = LA && LA.a && far(LA, g) <= 25 ? CREDIT : ''; if (g.r > 200){ a.className = 'a'; a.textContent = 'Still rough, getting a better position...'; return; }
+    var sh = atShop(g); if (sh) LA = { y:g.y, x:g.x, r:g.r, a:sh.a, shop:1 }; else if (LA && LA.shop) LA = null; $('i4').textContent = LA && LA.a && !sh && far(LA, g) <= 25 ? CREDIT : ''; if (g.r > 200){ a.className = 'a'; a.textContent = 'Still rough, getting a better position...'; return; }
     var ok = LA && far(LA, g) <= 25, e = ok && LA.e, ago = Date.now()-lt; a.className = 'a'+(e ? ' w' : ''); a.textContent = !ok ? 'Finding the address...' : LA.a || (e==='nokey' ? 'No address on this phone yet. Open the camera link you were sent, once.' : e+' The photo gets the position.');
     // due: moved (every 20 seconds at most), position now good enough for a house number, a failure half a minute ago, or the key has just come
     var due = !ok ? !key() || ago > 20000 : e==='nokey' ? key() : e ? ago > 30000 : LA.r > 60 && g.r <= 60;
     if (!due || lb || document.hidden || !$('vw').hidden || g.r > 60 && Date.now()-t0 < 5000) return;
-    lb = 1; if (key()) lt = Date.now(); addr(g).then(function(o){ lb = 0; LA = { y:g.y, x:g.x, r:g.r, a:o.a, e:o.e }; live(); });
+    lb = 1; if (key()) lt = Date.now(); addr(g).then(function(o){ lb = 0; LA = { y:g.y, x:g.x, r:g.r, a:o.a, e:o.e, shop:o.shop }; live(); });
   }
 
   // ---- date and time as the phone has them ----
@@ -180,8 +187,8 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   }
   // looks the address up, draws the strip and keeps the photo. first = also save it to the phone by itself, if that is on
   function finish(x, first){
-    x.wait = 1; if (x.g && key()) x.say = 'Getting the address...'; show(x);
-    return (x.g ? addr(x.g) : Promise.resolve({})).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||'';
+    x.wait = 1; if (x.g && key() && !atShop(x.g)) x.say = 'Getting the address...'; show(x);
+    return (x.g ? addr(x.g) : Promise.resolve({})).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||''; x.shop = !!o.shop;
       x.bad = !x.g || !x.ad ? 1 : 0; x.say = !x.g ? (gs==='denied' ? NOLOC : 'The phone gave no location in time.') : x.ad || (o.e==='nokey' ? 'Position only: this phone has no address link yet.' : o.e+' Position only.'); return under(x); }).then(function(f){
       if (!f || x.gone) return; var old = x.url; x.f = f; x.url = URL.createObjectURL(f); x.wait = 0; x.saved = 0; if (old) setTimeout(function(){ URL.revokeObjectURL(old); }, 1000);
       if (first && auto()) down(x, 1); keep(x); show(x); thumb(); }).catch(function(){ if (x.gone) return; x.wait = 0; x.bad = 1; x.say = 'The details could not be put on the photo.'; show(x); });
@@ -194,7 +201,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
       var put1 = function(t, z, col, b, gap){ q.font = font(z, b); var l = ''; String(t).split(' ').forEach(function(w){ var n = l ? l+' '+w : w; if (l && q.measureText(n).width > W-2*p){ T.push([l, z, col, b, gap]); gap = 10; l = w; } else l = n; }); T.push([l, z, col, b, gap]); };
       put1(dmy(d)+'   '+hm(d), 62, '#ffffff', 1, 0); put1(wd(d)+', GMT '+off(d), 32, '#aab4c2', 0, 14); if (x.ad) put1(x.ad, 35, '#ffffff', 0, 24);
       if (g) put1('Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)', 32, '#aab4c2', 0, 20); else put1('No location', 35, '#fbbf24', 1, 24);
-      if (x.ad) put1(CREDIT, 24, '#8391a5', 0, 12); put1('GoWelMart', 32, '#5eead4', 1, 22);
+      if (x.ad && !x.shop) put1(CREDIT, 24, '#8391a5', 0, 12); put1('GoWelMart', 32, '#5eead4', 1, 22);
       var h = 2*p; T.forEach(function(l){ h += (l[1]+l[4]+8)*u; }); h = Math.round(h); c.width = W; c.height = H+h;
       q.save(); q.translate(W/2, H/2); q.rotate(x.q*Math.PI/2); q.drawImage(r.e, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore();
       q.fillStyle = '#171b21'; q.fillRect(0, H, W, h); q.textBaseline = 'top'; var y = H+p; T.forEach(function(l){ y += l[4]*u; q.font = font(l[1], l[3]); q.fillStyle = l[2]; q.fillText(l[0], p, y); y += (l[1]+8)*u; });
@@ -272,9 +279,9 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Menu"><div class="h"><b>GoWelMart KPI GPS Camera</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
       + '<label class="r"><span>Save every photo by itself<small>Into '+(ios ? 'Files' : 'Downloads, also seen in the gallery')+'. The last 30 stay in this app too.</small></span><input type="checkbox" id="au"'+(auto() ? ' checked' : '')+'></label>'
       + (HOME && !APP ? '<button class="r" data-m="i"><span>Install as app</span></button>' : '')
-      + (key() ? '<button class="r" data-m="s"><span>Send this app to another phone<small>The link brings the address lookup with it. Only for your own people.</small></span></button>' : '')
+      + (key() || shop() ? '<button class="r" data-m="s"><span>Send this app to another phone<small>The link brings the shop address and the address lookup with it. Only for your own people.</small></span></button>' : '')
       + '<label class="r"><span>Use the phone\'s own camera<small>For one photo. Same details below it.</small></span><input type="file" accept="image/*" capture="environment" data-own style="position:absolute;width:1px;height:1px;opacity:0"></label>'
-      + '<button class="r" data-m="g"><span>Messages for Signal<small>Type, save and pick the text that goes with the photo.</small></span></button>'+(LR ? '<button class="r" data-m="c"><span>Address check<small>If an address is wrong: open this and send a screenshot.</small></span></button>' : '')+'<div class="r"><span>Address<small>'+(key() ? 'On. '+CREDIT+'.' : 'Off on this phone. Open the camera link you were sent, once.')+'</small></span></div></div>';
+      + '<button class="r" data-m="g"><span>Messages for Signal<small>Type, save and pick the text that goes with the photo.</small></span></button>'+(LR ? '<button class="r" data-m="c"><span>Address check<small>If an address is wrong: open this and send a screenshot.</small></span></button>' : '')+'<div class="r"><span>Address<small>'+(shop() ? 'At the shop: '+E(shop().a)+'<br>Elsewhere: ' : '')+(key() ? (shop() ? 'found by Geoapify. ' : 'On. ')+CREDIT+'.' : shop() ? 'position only.' : 'Off on this phone. Open the camera link you were sent, once.')+'</small></span></div></div>';
     $('mn').hidden = false; history.pushState({ m:1 }, '');
   }
   function check(){ var g = LR.g; $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Address check"><div class="h"><b>Address check</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><p class="nt">'+E(g.y.toFixed(6)+', '+g.x.toFixed(6)+' (within '+Math.round(g.r)+' m)')+'<br><b>'+E(LR.a||'-')+'</b><br>What Geoapify knows here, nearest first:</p>'
@@ -289,7 +296,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // ---- start; everything rests while the app is not on the screen ----
   function wake(){ t0 = Date.now(); clock(); camOn(); gpsOn(); keyAsk(); live(); }
   document.addEventListener('visibilitychange', function(){ if (document.hidden){ camOff(); gpsOff(); } else wake(); });
-  addEventListener('hashchange', function(){ if (linkIn()){ LA = null; lt = 0; live(); toast('The address lookup is on'); } if (!ios && location.hash) history.replaceState(history.state, '', location.pathname); });
+  addEventListener('hashchange', function(){ if (linkIn()){ LA = null; lt = 0; live(); toast('The address is set up on this phone'); } if (!ios && location.hash) history.replaceState(history.state, '', location.pathname); });
   setInterval(function(){ if (!document.hidden){ clock(); live(); } }, 1000); if (!document.hidden) wake();
   if (HOME || !/github\.io$/.test(location.hostname)){ if (!ios){ var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.appendChild(l); } if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(function(){}); }
 })();
