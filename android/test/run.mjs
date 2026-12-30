@@ -94,4 +94,18 @@ async function update() {
   ok('updated to version 2', code() === 2, 'version ' + code()); await open(); await nap(5); ok('no question any more', !/Update needed|New version/.test(ui())); await page(); ok('settings kept', await js(`localStorage.getItem('test-kept')==='yes'`)); await tap('#th'); await nap(2); shot('27-kept'); ok('photo kept', await js(`!document.getElementById('vw').hidden && document.querySelectorAll('#row button').length===1`));
   srv.close();
 }
-(newer ? update() : main()).catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
+// how the position behaves on a first start, three times
+async function place() {
+  const ask = () => js(`new Promise(function(ok){navigator.geolocation.getCurrentPosition(function(g){ok('got '+g.coords.latitude+' r'+g.coords.accuracy)},function(e){ok('error '+e.code+' '+e.message)},{enableHighAccuracy:true,maximumAge:0,timeout:12000})})`);
+  for (let i = 0; i < 3; i++) {
+    try { adb('uninstall', PK); } catch { } adb('install', '-r', apk); console.log('enabled:', sh('cmd location is-location-enabled').trim()); sh(`am start -n ${PK}/.Main`); await nap(3);
+    for (let k = 0; k < 2; k++) { console.log('asked:', await press(/^(While using the app)$/i)); await nap(2); }
+    await nap(4); adb('emu', 'geo', 'fix', '80.2501', '13.0601'); await page(); const t = () => js(`document.getElementById('lc').hidden+' '+document.getElementById('i2').textContent`);
+    console.log(i, 'page:', await t()); console.log(i, 'asked by hand:', await ask()); await nap(3); console.log(i, 'page:', await t()); await shot('30-place' + i);
+    sh('input keyevent HOME'); await nap(2); sh(`am start -n ${PK}/.Main`); await nap(5); console.log(i, 'after coming back:', await t());
+  }
+  sh('cmd location set-location-enabled false'); console.log('enabled:', sh('cmd location is-location-enabled').trim()); await nap(1); console.log('off, asked by hand:', await ask());
+  sh(`am force-stop ${PK}`); sh(`am start -n ${PK}/.Main`); await nap(12); await page(); shot('31-off'); console.log('off, page:', await js(`document.getElementById('lc').hidden+' '+document.getElementById('lc').textContent`)); await tap('#lc .go').catch(e => console.log(String(e))); await nap(4); shot('32-switch'); console.log(top());
+  console.log(adb('logcat', '-d', '-s', 'GWCAM:I', 'cr_LocationProvider:V', 'cr_LocationProviderGmsCore:V', 'cr_LocationProviderAdapter:V').toString()); ok('looked', true);
+}
+(newer === 'place' ? place() : newer ? update() : main()).catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });

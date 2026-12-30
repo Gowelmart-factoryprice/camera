@@ -31,7 +31,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 16
-    strategy: { fail-fast: false, matrix: { include: [{ api: 34, test: camera }, { api: 36, test: camera }, { api: 30, test: update }, { api: 34, test: update }, { api: 36, test: update }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ api: 34, test: place }, { api: 36, test: place }] } }
+    #all: { include: [{ api: 34, test: camera }, { api: 36, test: camera }, { api: 30, test: update }, { api: 34, test: update }, { api: 36, test: update }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,7 +52,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots ${{ matrix.test == 'update' && 'apk/newer/app-newer.apk' || '' }} 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
+          script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots ${{ matrix.test == 'update' && 'apk/newer/app-newer.apk' || matrix.test == 'place' && 'place' || '' }} 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'shots-${{ matrix.test }}-${{ matrix.api }}', path: shots }

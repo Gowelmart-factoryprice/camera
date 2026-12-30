@@ -363,6 +363,7 @@ public class Main extends Activity {
         public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback c) {
             if (!ours(Uri.parse(origin))) { c.invoke(origin, false, false); return; }
             need(PLACE, ok -> {
+                if (BuildConfig.DEBUG) android.util.Log.i("GWCAM", "location question: " + ok + " fine " + has(PLACE[0]) + " coarse " + has(PLACE[1]));
                 c.invoke(origin, ok || has(PLACE[1]), false);
                 // allowed, but the phone's location is switched off: after a tap on "Turn on location" open that switch
                 LocationManager m = getSystemService(LocationManager.class);
