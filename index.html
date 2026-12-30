@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <!-- GoWelMart KPI GPS Camera: our own GPS camera. The phone's camera takes the picture; the time, the GPS position and the address (Geoapify) go in a strip below it. Photos stay on the phone.
-     At a saved place (our shops) its saved address is used, elsewhere Geoapify's. This file holds neither the key nor the address. Both come by itself on a phone that has the purchase page (same website, so the same memory; asked again from the private Sheet every time the camera is opened),
-     or with the private camera link (#cam=..., older ones #geo=... with the key only, "Send this app"), opened once. Only the position goes to Geoapify, nothing else. -->
+     Everyone with the plain link gets the address: the All in one Sheet's script keeps the Geoapify key and the saved shops (their exact address counts near them) and is only told the position. This file holds neither the key nor an address.
+     A phone that has the purchase page (same website, so the same memory) knows the shops and the key itself, asked from the private Sheet every time the camera is opened; it also tells the script when they change. Older private links (#cam=, #geo=) still open the app. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b1220">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="GoWelMart KPI GPS Camera">
@@ -19,7 +19,6 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 #see{flex:1;min-height:0;position:relative;background:#000;overflow:hidden;touch-action:none}#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#v.me{transform:scaleX(-1)}
 #zm{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);min-width:52px;height:36px;border:0;border-radius:99px;background:rgba(11,18,32,.7);font-weight:700;font-size:14px}
 #lc{position:absolute;left:8px;right:8px;bottom:8px;max-width:460px;margin:0 auto;max-height:calc(100% - 16px);overflow:auto;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}#lc b{font-size:16px}#lc p b{font-size:inherit}#lc p{margin:4px 0 0;font-size:14px;color:var(--mut)}#lc .lb{display:flex;gap:8px;align-items:center;margin-top:12px}#lc .lb .b{flex:1}#lc .lb .go{flex:1.8}geolocation{flex:1.4;height:48px;border-radius:12px;background:#14b8a6;color:#04201d;font-size:15px}
-#hn{position:absolute;left:8px;right:8px;top:8px;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;border-radius:12px;background:var(--amb);color:#1f1300;font-size:14px;font-weight:600;line-height:1.35}#hn span{flex:1}#hn button{flex:none;width:44px;height:44px;border:0;background:none;font-size:24px;line-height:1}
 #fx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#fx.go{animation:fx .3s}@keyframes fx{0%{opacity:.8}100%{opacity:0}}
 #no{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;background:var(--bg)}#no p{margin:0;max-width:340px;color:var(--mut)}#no b{font-size:18px}
 #inf{flex:none;height:142px;padding:10px 14px 0;overflow:hidden}#inf .t{font-size:18px;font-weight:700}#inf .a{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}#inf .p{font-size:12.5px;color:var(--mut);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.w{color:var(--amb)}
@@ -42,7 +41,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 </style></head><body>
 <div class="scr" id="cam">
   <div class="bar"><b>GoWelMart KPI GPS Camera</b><button class="ic" id="fl" aria-label="Light" hidden><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg></button><button class="ic" id="mb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
-  <div id="see"><video id="v" autoplay playsinline muted></video><button id="zm" hidden>1x</button><div id="lc" role="alertdialog" aria-label="Location" hidden></div><div id="no" hidden></div><div id="hn" hidden><span id="hnt"></span><button id="hnx" aria-label="Close">&times;</button></div><div id="fx"></div></div>
+  <div id="see"><video id="v" autoplay playsinline muted></video><button id="zm" hidden>1x</button><div id="lc" role="alertdialog" aria-label="Location" hidden></div><div id="no" hidden></div><div id="fx"></div></div>
   <div id="inf"><div class="t" id="i1"></div><div class="a" id="i2">Finding the location...</div><div class="p" id="i3"></div><div class="p" id="i4" style="font-size:11px;margin:0"></div></div>
   <div id="ctl"><button id="th" aria-label="Photos"></button><button id="sh" aria-label="Take photo" disabled></button><button class="ic" id="fp" aria-label="Other camera"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/></svg></button></div>
 </div>
@@ -76,29 +75,31 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function dist(g, p){ var k = Math.PI/180, a = (g.y-p.y)*111320, b = (g.x-p.x)*111320*Math.cos(p.y*k); return Math.sqrt(a*a+b*b); }
   function atShop(g){ return g && g.r <= 200 && places().filter(function(p){ return dist(g, p) <= 60+Math.min(g.r, 100); }).sort(function(a, b){ return dist(g, a)-dist(g, b); })[0] || null; }
   var PAIR = /^[\w-]{20,}\.[0-9a-f]{20,}$/, idN = function(p, i){ return { id:/^[a-z0-9]{1,20}$/.test(p.id||'') ? p.id : 'shop'+(i||''), n:String(p.n||'Shop').slice(0, 40), a:p.a.slice(0, 300), y:p.y, x:p.x }; };
-  // the link for another phone: s = the camera's own way to the private Sheet (places and key only, no purchases), so later changes arrive by themselves; k and pl make it work at once
-  function myLink(){ var o = {}, L = places(), s = get('gwcam_link')||''; if (key()) o.k = key(); if (PAIR.test(s)) o.s = s; if (L.length && (!o.s || JSON.stringify(L).length < 1500)) o.pl = L; return location.href.split(/[?#]/)[0]+(o.k || o.pl || o.s ? '#cam='+b64(unescape(encodeURIComponent(JSON.stringify(o)))) : ''); }
+  var myLink = function(){ return location.href.split(/[?#]/)[0]; };                                                          // the plain link does it all, nothing private in it
   // a link is taken in once (an iPhone keeps it in the address, and it must not bring old places back); on a phone with the purchase page's link it only fills in what is missing
   function linkIn(){ try{ var m = location.hash.match(/^#(geo|cam)=([\w-]+)$/); if (!m || get('gwcam_took')===m[0]) return 0; var t = atob(m[2].replace(/-/g, '+').replace(/_/g, '/')), o = m[1]==='geo' ? { k:t } : JSON.parse(decodeURIComponent(escape(t))), own = !!get('gwq_link'), n = 0, L = Array.isArray(o.pl) ? o.pl.filter(okPl).map(idN) : okPl(o) ? withPl(places(), idN(o)) : null;
-    if (KEY.test(o.k||'') && !(own && key()) && o.k!==key()){ put('gwq_geo', o.k); n = 1; } if (L && !(own && places().length)){ putPl(L); n = 1; } if (!own && PAIR.test(o.s||'')){ put('gwcam_link', o.s); put('gwcam_asked', null); } put('gwcam_hid', null); put('gwcam_took', m[0]); return n; }catch(e){ return 0; } }
+    if (KEY.test(o.k||'') && !(own && key()) && o.k!==key()){ put('gwq_geo', o.k); n = 1; } if (L && !(own && places().length)){ putPl(L); n = 1; } if (!own && PAIR.test(o.s||'')){ put('gwcam_link', o.s); put('gwcam_asked', null); } put('gwcam_took', m[0]); return n; }catch(e){ return 0; } }
   linkIn(); if (!ios && location.hash) history.replaceState(null, '', location.pathname);                                    // an iPhone's home screen icon copies the address and has a memory of its own, so the link stays there
   var kp = null;
   // Asked every time the camera comes on the screen, every 3 minutes while it stays there, and when Geoapify refuses the key (now): the Sheet says which key and places are right. A photo taken meanwhile waits for the answer (fresh)
+  var HK = 'https://script.google.com/macros/s/AKfycbw8ZfvVeCVqO99yPXI4w342lR_VQvorTMoAsF4I-aCyi5z1kxP20RKWpY84xTpWZZ21yw/exec', used = null;
+  // the shops and the key are also kept by the All in one Sheet's script, which finds the address for everyone with the plain camera link (the key never leaves it). It asks the purchase Sheet itself; this phone only tells it, with its link, that something is new
+  function handUp(l, dev){ var t = JSON.stringify([get('gwq_geo'), places().map(function(p){ return [p.a, p.y, p.x]; }), get('gwcam_link')]), h = 0; for (var i = 0; i < t.length; i++) h = (h*31+t.charCodeAt(i))|0; h = String(h); if (!l || !get('gwq_geo') || get('gwq_pub')===h) return;
+    fetch(HK, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'geolink', link:l, dev:dev||'' }) }).then(function(r){ return r.json(); }).then(function(j){ if (j.ok) put('gwq_pub', h); }).catch(function(){}); }
   var ka = 0, kn = '';                                                                                                       // kn = why no changes reach this phone: 'bad' = its link was replaced, 'no' = no answer just now
   // the camera's own link first (places and key only), then the purchase page's; one that is refused is followed by the next
   function ways(){ var q = get('gwq_link')||'', c = get('gwcam_link')||''; return [q && c.split('.')[0]!==q.split('.')[0] ? '' : c, q].map(function(l){ return l.split('.'); }).filter(function(A){ return A.length===2 && /^[\w-]{20,}$/.test(A[0]); }); }
   function keyAsk(now, gap){
     var W = ways(); if (!W.length) return Promise.resolve(0); if (kp) return kp; if (now ? Date.now()-(+get('gwcam_asked')||0) < 6e5 : Date.now()-ka < (gap||8e3)) return Promise.resolve(0); ka = Date.now();
-    var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 40000), end = function(n){ clearTimeout(t); kp = null; hint(); return n; };
+    var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 40000), end = function(n){ clearTimeout(t); kp = null; return n; };
     var one = function(A, b){ var d = get('gwq_dev')||''; b.tok = A[1]; if (A.join('.')===get('gwq_link') && /^[0-9a-f]{40}$/.test(d)) b.dev = d; return fetch('https://script.google.com/macros/s/'+A[0]+'/exec?p=1', { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(b), signal:c ? c.signal : undefined }).then(function(r){ return r.json(); }); };
     var go = function(n){ var A = W[n]; return one(A, { action:'shared' }).then(function(j){ return j.ok || j.error!=='unknown action' ? j : one(A, { action:'list', from:new Date(Date.now()+198e5).toISOString().slice(0, 10) }); })      // an older script knows only the list
-      .then(function(j){ return j.ok || !W[n+1] ? j : go(n+1); }); };
-    return kp = go(0).then(function(j){ var s = j.ok && j.set, was = key(), w0 = JSON.stringify(places()); kn = s ? '' : /bad link/.test(j.error||'') ? 'bad' : /not approved/.test(j.error||'') ? 'own' : 'no'; if (!s) return end(0); put('gwcam_asked', String(Date.now())); if (!pend().k){ if (s.k==='off') put('gwq_geo', null); else if (s.k && KEY.test(s.k)) put('gwq_geo', s.k); } fromSheet(s); end(); if (key()!==was || JSON.stringify(places())!==w0){ LA = null; lt = 0; live(); return 1; } return 0; }).catch(function(){ kn = 'no'; return end(0); });
+      .then(function(j){ used = A; return j.ok || !W[n+1] ? j : go(n+1); }); };
+    return kp = go(0).then(function(j){ var s = j.ok && j.set, was = key(), w0 = JSON.stringify(places()); kn = s ? '' : /bad link/.test(j.error||'') ? 'bad' : /not approved/.test(j.error||'') ? 'own' : 'no'; if (!s) return end(0); put('gwcam_asked', String(Date.now())); if (!pend().k){ if (s.k==='off') put('gwq_geo', null); else if (s.k && KEY.test(s.k)) put('gwq_geo', s.k); } fromSheet(s); end(); handUp(used.join('.'), used.join('.')===get('gwq_link') ? get('gwq_dev') : ''); if (key()!==was || JSON.stringify(places())!==w0){ LA = null; lt = 0; live(); return 1; } return 0; }).catch(function(){ kn = 'no'; return end(0); });
   }
   function fresh(){ return kp ? Promise.race([kp, new Promise(function(ok){ setTimeout(ok, 8000); })]) : Promise.resolve(); }
-  // a phone that no change can reach says so, instead of quietly showing an old address
-  function stuck(){ return kn==='own' ? 'Address changes do not reach this phone: its purchase link works only on the owner\'s approved devices. Open a camera link once instead.' : kn==='bad' ? 'Address changes no longer reach this phone, because its link was replaced. Open a new link once.' : !ways().length && (key() || places().length) ? 'Address changes do not reach this phone: it was set up with an older link. Open a new camera link once.' : ''; }
-  function hint(){ var t = stuck(), e = $('hn'); e.hidden = !t || Date.now()-(+get('gwcam_hid')||0) < 864e5; if (t) $('hnt').textContent = t; }
+  // this phone gets the shops from the private Sheet itself; without a link, or with one that is refused, only the script's answer counts, so an old address is never shown
+  function mine(){ return !!ways().length && kn!=='bad' && kn!=='own'; }
 
   // ---- the position ----
   var GP = [], gw = null, gs = '';
@@ -144,27 +145,40 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // a road can be told by its middle point, which may be far away: then its outline must hold the position
   function inBox(o, y, x){ var b = o.bbox, m = .0005; return !!b && y >= b.lat1-m && y <= b.lat2+m && x >= b.lon1-m && x <= b.lon2+m; }
   function addr(g){
-    var sh = atShop(g); if (sh) return Promise.resolve({ a:sh.a, shop:1 });
-    if (!key()) return Promise.resolve({ e:'nokey' }); if (g.r > 200) return Promise.resolve({ e:'The position is too rough for an address (within '+Math.round(g.r)+' m).' });
+    var sh = mine() && atShop(g); if (sh) return Promise.resolve({ a:sh.a, shop:1 });
+    if (g.r > 200) return Promise.resolve({ e:'The position is too rough for an address (within '+Math.round(g.r)+' m).' });
     var had = AD.filter(function(o){ return far(o, g) <= 15 && (o.r <= 60)===(g.r <= 60); }).sort(function(a, b){ return far(a, g)-far(b, g); })[0]; if (had) return Promise.resolve({ a:had.a });
+    // no answer from the script: better the address this phone was once given than none
+    if (!key() || !mine()) return far0(g).then(function(o){ var q = o.e && atShop(g); return q ? { a:q.a, shop:1, srv:1 } : o.e && key() ? near0(g) : o; }); return near0(g).then(function(o){ return o.e ? far0(g).then(function(q){ return q.e ? o : q; }) : o; });
+  }
+  var MSG = { nokey:'The address lookup is not set up yet.', 'used up':'Today\'s free address lookups are used up.', busy:'The address service is busy.', 'outside India':'The address works only in India.' };
+  // the script's way: { shop:1, a } or Geoapify's things around (R, and Q = roads only)
+  function far0(g){
+    var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 20000);
+    return fetch(HK+'?action=geo&y='+g.y.toFixed(6)+'&x='+g.x.toFixed(6)+'&r='+Math.round(g.r), { credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){ return q.json(); }).then(function(j){ clearTimeout(t);
+      if (j.error==='nokey') put('gwq_pub', null); if (!j.ok) return { e:MSG[j.error]||'No answer for the address.' }; if (j.shop) return { a:j.a, shop:1, srv:1 }; return done(g, j.R||[], j.Q); }).catch(function(){ clearTimeout(t); return { e:'No internet for the address.' }; });
+  }
+  function done(g, R, Q){ (Q||[]).forEach(function(o){ o.inb = inBox(o, g.y, g.x); }); R = R.concat(Q||[]); var w = place(R, g.r); LR = { g:g, R:R, a:w.a }; if (!w.a) return { e:'No address is known here.' }; AD.push({ y:g.y, x:g.x, r:g.r, a:w.a }); if (AD.length > 60) AD.shift(); return { a:w.a }; }
+  // the phone's own way, with the key it has
+  function near0(g){
     var k0 = key(), one = function(more){ var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 7000), end = function(){ clearTimeout(t); };
       return fetch('https://api.geoapify.com/v1/geocode/reverse?format=json&lang=en&lat='+g.y.toFixed(6)+'&lon='+g.x.toFixed(6)+more+'&apiKey='+encodeURIComponent(k0), { referrerPolicy:'origin', credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){
         if (q.status===401 || q.status===403){ var e1 = new Error('Geoapify does not accept the key.'); e1.key = 1; throw e1; } if (q.status===429) throw new Error('Today\'s free address lookups are used up.'); if (!q.ok) throw new Error('No answer for the address.'); return q.json(); }).then(function(j){ end(); return j.results||[]; }, function(e){ end(); throw e; }); };
     return one('&limit=10').then(function(R){ if (place(R, g.r).road) return { R:R };                                       // no road among the nearest things: ask for roads only
       return one('&type=street&limit=5').then(function(Q){ Q.forEach(function(o){ o.inb = inBox(o, g.y, g.x); }); return { R:R.concat(Q) }; }, function(){ return { R:R, part:1 }; }); }).then(function(o){
       var w = place(o.R, g.r); LR = { g:g, R:o.R, a:w.a }; if (!w.a) throw new Error('No address is known here.'); if (!o.part){ AD.push({ y:g.y, x:g.x, r:g.r, a:w.a }); if (AD.length > 60) AD.shift(); } return { a:w.a };
-    }).catch(function(e){ if (e.key) return keyAsk(1).then(function(n){ return n && key() && key()!==k0 ? addr(g) : { e:e.message }; }); return { e:/address|Geoapify/.test(e.message) ? e.message : 'No internet for the address.' }; });
+    }).catch(function(e){ if (e.key) return keyAsk(1).then(function(n){ return n && key() && key()!==k0 ? near0(g) : { e:e.message }; }); return { e:/address|Geoapify/.test(e.message) ? e.message : 'No internet for the address.' }; });
   }
   var NOLOC = 'Location is off or not allowed.';
   function live(){ loc();                                                                                                          // the lines under the picture, the same as on the photo
     var g = best(Date.now()), a = $('i2'), p = $('i3'); if (!g){ a.className = 'a'+(gs==='denied' ? ' w' : ''); a.textContent = gs==='denied' ? NOLOC : gs==='none' || gs==='off' ? 'No location yet. Is it switched on in the phone?' : 'Finding the location...'; p.textContent = ''; return; }
     p.textContent = 'Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)';
-    var sh = atShop(g); if (sh) LA = { y:g.y, x:g.x, r:g.r, a:sh.a, shop:1 }; else if (LA && LA.shop) LA = null; $('i4').textContent = LA && LA.a && !sh && far(LA, g) <= 25 ? CREDIT : ''; if (g.r > 200){ a.className = 'a'; a.textContent = 'Still rough, getting a better position...'; return; }
-    var ok = LA && far(LA, g) <= 25, e = ok && LA.e, ago = Date.now()-lt; a.className = 'a'+(e ? ' w' : ''); a.textContent = !ok ? 'Finding the address...' : LA.a || (e==='nokey' ? 'No address on this phone yet. Open the camera link you were sent, once.' : e+' The photo gets the position.');
+    var sh = mine() && atShop(g); if (sh) LA = { y:g.y, x:g.x, r:g.r, a:sh.a, shop:1 }; else if (LA && LA.shop && !LA.srv) LA = null; $('i4').textContent = LA && LA.a && !LA.shop && far(LA, g) <= 25 ? CREDIT : ''; if (g.r > 200){ a.className = 'a'; a.textContent = 'Still rough, getting a better position...'; return; }
+    var ok = LA && far(LA, g) <= 25, e = ok && LA.e, ago = Date.now()-lt; a.className = 'a'+(e ? ' w' : ''); a.textContent = !ok ? 'Finding the address...' : LA.a || e+' The photo gets the position.';
     // due: moved (every 20 seconds at most), position now good enough for a house number, a failure half a minute ago, or the key has just come
-    var due = !ok ? !key() || ago > 20000 : e==='nokey' ? key() : e ? ago > 30000 : LA.r > 60 && g.r <= 60;
+    var due = !ok ? ago > 20000 : e ? ago > 30000 : LA.srv ? ago > 120000 : LA.r > 60 && g.r <= 60;                                       // a shop's address from the script is asked again after 2 minutes, it may have been changed
     if (!due || lb || document.hidden || !$('vw').hidden || g.r > 60 && Date.now()-t0 < 5000) return;
-    lb = 1; if (key()) lt = Date.now(); addr(g).then(function(o){ lb = 0; LA = { y:g.y, x:g.x, r:g.r, a:o.a, e:o.e, shop:o.shop }; live(); });
+    lb = 1; lt = Date.now(); addr(g).then(function(o){ lb = 0; LA = { y:g.y, x:g.x, r:g.r, a:o.a, e:o.e, shop:o.shop, srv:o.srv }; live(); });
   }
 
   // ---- date and time as the phone has them ----
@@ -223,9 +237,9 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   }
   // looks the address up, draws the strip and keeps the photo. first = also save it to the phone by itself, if that is on
   function finish(x, first){
-    x.wait = 1; if (x.g && key() && !atShop(x.g)) x.say = 'Getting the address...'; show(x);
+    x.wait = 1; if (x.g && !(mine() && atShop(x.g))) x.say = 'Getting the address...'; show(x);
     return (x.g ? fresh().then(function(){ return addr(x.g); }) : Promise.resolve({})).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||''; x.shop = !!o.shop;
-      x.bad = !x.g || !x.ad ? 1 : 0; x.say = !x.g ? (gs==='denied' ? NOLOC : 'The phone gave no location in time.') : x.ad || (o.e==='nokey' ? 'Position only: this phone has no address link yet.' : o.e+' Position only.'); return under(x); }).then(function(f){
+      x.bad = !x.g || !x.ad ? 1 : 0; x.say = !x.g ? (gs==='denied' ? NOLOC : 'The phone gave no location in time.') : x.ad || o.e+' Position only.'; return under(x); }).then(function(f){
       if (!f || x.gone) return; var old = x.url; x.f = f; x.url = URL.createObjectURL(f); x.wait = 0; x.saved = 0; if (old) setTimeout(function(){ URL.revokeObjectURL(old); }, 1000);
       if (first && auto()) down(x, 1); keep(x); show(x); thumb(); }).catch(function(){ if (x.gone) return; x.wait = 0; x.bad = 1; x.say = 'The details could not be put on the photo.'; show(x); });
   }
@@ -317,14 +331,14 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Menu"><div class="h"><b>GoWelMart KPI GPS Camera</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
       + '<label class="r"><span>Save every photo by itself<small>Into '+(ios ? 'Files' : 'Downloads, also seen in the gallery')+'. The last 30 stay in this app too.</small></span><input type="checkbox" id="au"'+(auto() ? ' checked' : '')+'></label>'
       + (HOME && !APP ? '<button class="r" data-m="i"><span>Install as app</span></button>' : '')
-      + (key() || places().length ? '<button class="r" data-m="s"><span>Send this app to another phone<small>The link brings the saved places and the address lookup with it. Only for your own people.'+(PAIR.test(get('gwcam_link')||'') ? '' : get('gwq_link') ? '<br>Later address changes reach that phone only after the newest script is in the Sheet.' : '<br>Better send it from a phone with the purchase page, then later address changes arrive too.')+'</small></span></button>' : '')
+      + '<button class="r" data-m="s"><span>Send this app to another phone<small>Anyone can open the link. The address works at once, nothing to set up.</small></span></button>'
       + '<label class="r"><span>Use the phone\'s own camera<small>For one photo. Same details below it.</small></span><input type="file" accept="image/*" capture="environment" data-own style="position:absolute;width:1px;height:1px;opacity:0"></label>'
-      + '<button class="r" data-m="g"><span>Messages for Signal<small>Type, save and pick the text that goes with the photo.</small></span></button>'+(LR ? '<button class="r" data-m="c"><span>Address check<small>If an address is wrong: open this and send a screenshot.</small></span></button>' : '')+(places().length || get('gwq_link') ? '<'+(get('gwq_link') ? 'button' : 'div')+' class="r" data-m="p"><span>Saved places ('+places().length+')<small>'+(E(places().map(function(p){ return p.n; }).join(', '))||'Your shops with their exact address.')+'<br>'+E(stuck() || (+get('gwcam_asked') ? 'Checked with the Sheet '+(function(d){ return (dmy(d)===dmy(new Date()) ? '' : dmy(d)+' ')+hm(d); })(new Date(+get('gwcam_asked')))+(kn ? ', no answer since.' : '.') : 'No answer from the Sheet yet.'))+(get('gwq_link') ? '<br>Add or change them on the purchase page.' : '')+'</small></span></'+(get('gwq_link') ? 'button' : 'div')+'>' : '')+'<div class="r"><span>Address<small>'+(places().length ? 'Elsewhere: ' : '')+(key() ? (places().length ? 'found by Geoapify. ' : 'On. ')+CREDIT+'.' : places().length ? 'position only.' : 'Off on this phone. Open the camera link you were sent, once.')+'</small></span></div></div>';
+      + '<button class="r" data-m="g"><span>Messages for Signal<small>Type, save and pick the text that goes with the photo.</small></span></button>'+(LR ? '<button class="r" data-m="c"><span>Address check<small>If an address is wrong: open this and send a screenshot.</small></span></button>' : '')+(mine() && places().length || get('gwq_link') ? '<'+(get('gwq_link') ? 'button' : 'div')+' class="r" data-m="p"><span>Saved places ('+places().length+')<small>'+(E(places().map(function(p){ return p.n; }).join(', '))||'Your shops with their exact address.')+'<br>'+E((+get('gwcam_asked') ? 'Checked with the Sheet '+(function(d){ return (dmy(d)===dmy(new Date()) ? '' : dmy(d)+' ')+hm(d); })(new Date(+get('gwcam_asked')))+(kn ? ', no answer since.' : '.') : 'No answer from the Sheet yet.'))+(get('gwq_link') ? '<br>Add or change them on the purchase page.' : '')+'</small></span></'+(get('gwq_link') ? 'button' : 'div')+'>' : '')+'<div class="r"><span>Address<small>Found by itself wherever you are. '+CREDIT+'.</small></span></div></div>';
     $('mn').hidden = false; history.pushState({ m:1 }, '');
   }
   function check(){ var g = LR.g; $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Address check"><div class="h"><b>Address check</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><p class="nt">'+E(g.y.toFixed(6)+', '+g.x.toFixed(6)+' (within '+Math.round(g.r)+' m)')+'<br><b>'+E(LR.a||'-')+'</b><br>What Geoapify knows here, nearest first:</p>'
       + LR.R.map(function(o){ return '<p class="nt">'+E((o.result_type||'?')+', '+(typeof o.distance==='number' ? Math.round(o.distance)+' m' : '?')+(o.street ? ', road: '+o.street : ', no road'))+'<br>'+E(o.formatted||'')+'<br>'+E(['neighbourhood', 'quarter', 'suburb', 'district', 'postcode'].filter(function(k){ return o[k]; }).map(function(k){ return k+': '+o[k]; }).join(', '))+'</p>'; }).join('')+'</div>'; }
-  $('mb').onclick = menu; $('hnx').onclick = function(){ put('gwcam_hid', String(Date.now())); hint(); };
+  $('mb').onclick = menu;
   $('mn').onclick = function(e){ if (e.target===$('mn')){ menuOff(); return; } var c = e.target.closest('[data-k]'); if (c){ mDo(c.getAttribute('data-k')); return; } var b = e.target.closest('[data-m]'), m = b && b.getAttribute('data-m'); if (!m) return; if (m==='x') menuOff(); if (m==='g') mOpen(); if (m==='c') check(); if (m==='p' && get('gwq_link')) location.href = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/?places=1#'+get('gwq_link');
     if (m==='s'){ var u = myLink(), cp = function(){ navigator.clipboard.writeText(u).then(function(){ toast('Link copied'); }, function(){ toast('Could not copy the link'); }); }; menuOff(); if (navigator.share) navigator.share({ title:'GoWelMart KPI GPS Camera', url:u }).catch(function(x){ if (!x || x.name!=='AbortError') cp(); }); else cp(); }
     if (m==='i'){ menuOff(); var go = function(){ window.GWInstall({ ev:function(){ return window.insE; }, take:function(){ var q = window.insE; window.insE = null; return q; }, name:'GoWelMart KPI GPS Camera', icon:'logo-192.png', link:myLink() }); }; if (window.GWInstall){ go(); return; } var s = document.createElement('script'); s.src = 'install.js'; s.onload = go; s.onerror = function(){ toast('No internet. Try again.'); }; document.head.appendChild(s); } };
@@ -332,12 +346,12 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   $('mn').addEventListener('change', function(e){ if (e.target.id==='au') put('gwcam_auto', e.target.checked ? '1' : '0'); });
 
   // ---- start; everything rests while the app is not on the screen ----
-  function wake(){ t0 = Date.now(); LA = null; lcN = 0; clock(); camOn(); gpsOn(); keyAsk(); hint(); live(); newer(); }
+  function wake(){ t0 = Date.now(); LA = null; lt = 0; AD = []; lcN = 0; clock(); camOn(); gpsOn(); keyAsk(); live(); newer(); }
   // an app left open for days gets the new version when it comes back, but never while a photo or the menu is open
   var tag = ''; function newer(){ if (!HOME) return; fetch(location.pathname, { method:'HEAD', cache:'no-store' }).then(function(r){ var e = r.ok && (r.headers.get('last-modified')||r.headers.get('etag')); if (!e) return; if (tag && e!==tag && !document.hidden && $('vw').hidden && $('mn').hidden && !$('sh').matches(':active') && !P.some(function(x){ return x.wait; })) location.reload(); else if (!tag) tag = e; }).catch(function(){}); }
   document.addEventListener('visibilitychange', function(){ if (document.hidden){ camOff(); gpsOff(); } else wake(); });
   addEventListener('storage', function(e){ if (/^gwq_(places|geo)$/.test(e.key||'')){ LA = null; lt = 0; live(); } });
-  addEventListener('hashchange', function(){ if (linkIn()){ LA = null; lt = 0; live(); toast('The address is set up on this phone'); } ka = 0; kn = ''; keyAsk(); hint(); if (!ios && location.hash) history.replaceState(history.state, '', location.pathname); });
+  addEventListener('hashchange', function(){ if (linkIn()){ LA = null; lt = 0; live(); toast('The address is set up on this phone'); } ka = 0; kn = ''; keyAsk(); if (!ios && location.hash) history.replaceState(history.state, '', location.pathname); });
   setInterval(function(){ if (!document.hidden){ clock(); live(); keyAsk(0, 18e4); } }, 1000); if (!document.hidden) wake();
   if (HOME || !/github\.io$/.test(location.hostname)){ if (!ios){ var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.appendChild(l); } if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(function(){}); }
 })();
