@@ -1,12 +1,12 @@
 <!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<!-- GoWelMart KPI GPS Camera: our own GPS camera. The phone's camera takes the picture or a video of up to 3 minutes; the time, the GPS position and the address (Geoapify) stand on a see-through panel inside it. Photos stay on the phone.
+<!-- GoWelMart GPS Camera: our own GPS camera. The phone's camera takes the picture or a video of up to 3 minutes; the time, the GPS position and the address (Geoapify) stand on a see-through panel inside it. Photos stay on the phone.
      Everyone with the plain link gets the address: the All in one Sheet's script keeps the Geoapify key and the saved shops (their exact address counts near them) and is only told the position. This file holds neither the key nor an address.
      A phone that has the purchase page (same website, so the same memory) knows the shops and the key itself, asked from the private Sheet every time the camera is opened; it also tells the script when they change. Older private links (#cam=, #geo=) still open the app. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b1220">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="GoWelMart KPI GPS Camera">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="GoWelMart GPS Camera">
 <script>/* the browser's offer to install is caught here, before the page is ready */addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); window.insE = e; });</script>
-<title>GoWelMart KPI GPS Camera</title>
+<title>GoWelMart GPS Camera</title>
 <link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-192.png">
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--card:#131c2e;--ink:#e6edf7;--mut:#94a3b8;--line:#26334a;--soft:#1b263b;--brand:#14b8a6;--on:#04201d;--amb:#fbbf24}
@@ -390,7 +390,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     var size = function(I){ return 2+I.length*12+4+I.reduce(function(s, e){ return s+(e[3].length > 4 ? e[3].length+e[3].length%2 : 0); }, 0); };
     var ifd = function(I, at){ var o = at+2+I.length*12+4, X = []; u2(I.length); I.forEach(function(e){ var v = e[3]; u2(e[0]); u2(e[1]); u4(e[2]); if (v.length > 4){ u4(o+X.length); X = X.concat(v, v.length%2 ? [0] : []); } else B.push(v[0]||0, v[1]||0, v[2]||0, v[3]||0); }); u4(0); B = B.concat(X); };
     var by4 = function(n){ return [n>>>24&255, n>>>16&255, n>>>8&255, n&255]; }, w = d.getFullYear()+':'+n2(d.getMonth()+1)+':'+n2(d.getDate())+' '+n2(d.getHours())+':'+n2(d.getMinutes())+':'+n2(d.getSeconds());
-    var X1 = [[0x9003, 2, 20, asc(w)], [0x9004, 2, 20, asc(w)], [0x9011, 2, 7, asc(off(d))]], G = g ? [[0, 1, 4, [2, 3, 0, 0]], [1, 2, 2, asc(g.y<0 ? 'S' : 'N')], [2, 5, 3, rat(g.y)], [3, 2, 2, asc(g.x<0 ? 'W' : 'E')], [4, 5, 3, rat(g.x)]] : null, sw = asc('GoWelMart KPI GPS Camera');
+    var X1 = [[0x9003, 2, 20, asc(w)], [0x9004, 2, 20, asc(w)], [0x9011, 2, 7, asc(off(d))]], G = g ? [[0, 1, 4, [2, 3, 0, 0]], [1, 2, 2, asc(g.y<0 ? 'S' : 'N')], [2, 5, 3, rat(g.y)], [3, 2, 2, asc(g.x<0 ? 'W' : 'E')], [4, 5, 3, rat(g.x)]] : null, sw = asc('GoWelMart GPS Camera');
     var I0 = function(a, b){ return [[0x0131, 2, sw.length, sw], [0x0132, 2, 20, asc(w)], [0x8769, 4, 1, by4(a)]].concat(G ? [[0x8825, 4, 1, by4(b)]] : []); }, p1 = 8+size(I0(0, 0)), p2 = p1+size(X1), n = p2+(G ? size(G) : 0);
     u2(0xFFE1); u2(n+8); B = B.concat([69, 120, 105, 102, 0, 0]); u2(0x4D4D); u2(42); u4(8); ifd(I0(p1, p2), 8); ifd(X1, p1); if (G) ifd(G, p2); return new Uint8Array(B);
   }
@@ -503,7 +503,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // ---- menu ----
   function menuOff(){ if (!$('mn').hidden) history.back(); }
   function menu(){
-    $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Menu"><div class="h"><b>GoWelMart KPI GPS Camera</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
+    $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Menu"><div class="h"><b>GoWelMart GPS Camera</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
       + '<label class="r"><span>Save every photo and video by itself<small>Into '+(ios ? 'Files' : 'Downloads, also seen in the gallery')+'. The last 30 stay in this app too (400 MB at most).</small></span><input type="checkbox" id="au"'+(auto() ? ' checked' : '')+'></label>'
       + '<label class="r"><span>Small map beside the address<small>On photos and videos, with a pin where you stand.</small></span><input type="checkbox" id="mo"'+(mapOn() ? ' checked' : '')+'></label>'
       + (HOME && !APP ? '<button class="r" data-m="i"><span>Install as app</span></button>' : '')
@@ -516,8 +516,8 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
       + LR.R.map(function(o){ return '<p class="nt">'+E((o.result_type||'?')+', '+(typeof o.distance==='number' ? Math.round(o.distance)+' m' : '?')+(o.street ? ', road: '+o.street : ', no road'))+'<br>'+E(o.formatted||'')+'<br>'+E(['neighbourhood', 'quarter', 'suburb', 'district', 'postcode'].filter(function(k){ return o[k]; }).map(function(k){ return k+': '+o[k]; }).join(', '))+'</p>'; }).join('')+'</div>'; }
   $('mb').onclick = menu;
   $('mn').onclick = function(e){ if (e.target===$('mn')){ menuOff(); return; } var c = e.target.closest('[data-k]'); if (c){ mDo(c.getAttribute('data-k')); return; } var b = e.target.closest('[data-m]'), m = b && b.getAttribute('data-m'); if (!m) return; if (m==='x') menuOff(); if (m==='g') mOpen(); if (m==='c') check(); if (m==='p' && get('gwq_link')) location.href = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/?places=1#'+get('gwq_link');
-    if (m==='s'){ var u = myLink(), cp = function(){ navigator.clipboard.writeText(u).then(function(){ toast('Link copied'); }, function(){ toast('Could not copy the link'); }); }; menuOff(); if (navigator.share) navigator.share({ title:'GoWelMart KPI GPS Camera', url:u }).catch(function(x){ if (!x || x.name!=='AbortError') cp(); }); else cp(); }
-    if (m==='i'){ menuOff(); var go = function(){ window.GWInstall({ ev:function(){ return window.insE; }, take:function(){ var q = window.insE; window.insE = null; return q; }, name:'GoWelMart KPI GPS Camera', icon:'logo-192.png', link:myLink() }); }; if (window.GWInstall){ go(); return; } var s = document.createElement('script'); s.src = 'install.js'; s.onload = go; s.onerror = function(){ toast('No internet. Try again.'); }; document.head.appendChild(s); } };
+    if (m==='s'){ var u = myLink(), cp = function(){ navigator.clipboard.writeText(u).then(function(){ toast('Link copied'); }, function(){ toast('Could not copy the link'); }); }; menuOff(); if (navigator.share) navigator.share({ title:'GoWelMart GPS Camera', url:u }).catch(function(x){ if (!x || x.name!=='AbortError') cp(); }); else cp(); }
+    if (m==='i'){ menuOff(); var go = function(){ window.GWInstall({ ev:function(){ return window.insE; }, take:function(){ var q = window.insE; window.insE = null; return q; }, name:'GoWelMart GPS Camera', icon:'logo-192.png', link:myLink() }); }; if (window.GWInstall){ go(); return; } var s = document.createElement('script'); s.src = 'install.js'; s.onload = go; s.onerror = function(){ toast('No internet. Try again.'); }; document.head.appendChild(s); } };
   $('mn').addEventListener('input', function(e){ if (e.target.id!=='mi') return; M.t = e.target.value.trim(); mSave(); mDraw(); });
   $('mn').addEventListener('change', function(e){ if (e.target.id==='mo') put('gwcam_map', e.target.checked ? null : '0'); if (e.target.id==='au') put('gwcam_auto', e.target.checked ? '1' : '0'); });
 
