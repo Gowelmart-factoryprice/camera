@@ -45,9 +45,23 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: node android/test/run.mjs apk/debug/app-debug.apk shots
+          script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
       - if: always()
-        run: sudo apt-get install -y ffmpeg >/dev/null 2>&1; ffprobe -hide_banner shots/video.mp4 2>&1 | tail -12; ls -l shots
+        run: sudo apt-get install -y ffmpeg >/dev/null 2>&1; (ffprobe -hide_banner shots/video.mp4; ls -l shots) 2>&1 | tee -a shots/out.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: shots }
+  # the unsigned APK and the screenshots, as a draft release: only the owners of the repository see drafts
+  hand-over:
+    needs: [build, phone]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - run: |
+          (cd all && zip -qr ../build.zip .)
+          gh release delete android-build --yes 2>/dev/null || true
+          gh release create android-build build.zip --draft --title "Android build ${{ github.run_number }} (unsigned, for the maintainer)" --notes "Commit ${{ github.sha }}. Tests on the virtual phone: ${{ needs.phone.result }}."
