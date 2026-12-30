@@ -173,14 +173,15 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function mark(R, g, a){ if (g.r > 30) return ''; var o = R.filter(function(o){ var n = String(o.name||'').trim(); return /^(amenity|building)$/.test(o.result_type) && typeof o.distance==='number' && o.distance <= 60 && /^[A-Za-z0-9][\w .,'&-]{3,39}$/.test(n) && (KIND.test(o.category||'') || !o.category && SAYS.test(n)) && a.toLowerCase().indexOf(n.toLowerCase()) < 0; }).sort(function(a, b){ return a.distance-b.distance; })[0]; return o ? 'Near '+o.name.trim() : ''; }
 
   // ---- the small street map beside the address (switch in the menu). The All in one script gets the picture, so the key stays there; the pin is drawn here, at the phone's own position. One picture serves 60 m around its middle ----
-  var MP = [], mk0 = (rd('gwcam_maps')||[]).filter(function(j){ return j && j.b && Date.now()-j.t < 2592e6; }), mw = 0, mt = 0, CREDITM = 'Powered by Geoapify, \u00a9 OpenMapTiles \u00a9 OpenStreetMap contributors';
+  // mapU = when the script said that today's maps are used up; asked again after 10 minutes
+  var mapU = 0, MP = [], mk0 = (rd('gwcam_maps')||[]).filter(function(j){ return j && j.b && Date.now()-j.t < 2592e6; }), mw = 0, mt = 0, CREDITM = 'Powered by Geoapify, \u00a9 OpenMapTiles \u00a9 OpenStreetMap contributors';
   function mapPic(j){ return new Promise(function(ok, no){ var e = new Image(); e.onload = function(){ ok({ y:j.y, x:j.x, z:j.z, w:j.w, e:e }); }; e.onerror = no; e.src = 'data:image/jpeg;base64,'+j.b; }); }
   mk0.forEach(function(j){ mapPic(j).then(function(m){ MP.push(m); }, function(){}); });
   function mapOn(){ return get('gwcam_map')!=='0'; }
   function mapHas(g){ return MP.filter(function(m){ return far(m, g) <= 60; }).sort(function(a, b){ return far(a, g)-far(b, g); })[0]||null; }
   function mapGet(g){
-    if (!mapOn() || g.r > 200) return Promise.resolve(null); var had = mapHas(g); if (had) return Promise.resolve(had); if (mw) return mw; mt = Date.now(); var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 15000);
-    mw = fetch(HK+'?action=geomap&y='+g.y.toFixed(5)+'&x='+g.x.toFixed(5), { credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){ return q.json(); }).then(function(j){ if (!j.ok || !j.b) throw 0; mk0 = mk0.filter(function(k){ return k.y!==j.y || k.x!==j.x; }).concat({ y:j.y, x:j.x, z:j.z, w:j.w, b:j.b, t:Date.now() }).slice(-6); put('gwcam_maps', JSON.stringify(mk0)); return mapPic(j); })
+    if (!mapOn() || g.r > 200) return Promise.resolve(null); var had = mapHas(g); if (had) return Promise.resolve(had); if (mw) return mw; if (Date.now()-mapU < 6e5) return Promise.resolve(null); mt = Date.now(); var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 15000);
+    mw = fetch(HK+'?action=geomap&y='+g.y.toFixed(5)+'&x='+g.x.toFixed(5), { credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){ return q.json(); }).then(function(j){ mapU = j.error==='used up' ? Date.now() : 0; if (!j.ok || !j.b) throw 0; mk0 = mk0.filter(function(k){ return k.y!==j.y || k.x!==j.x; }).concat({ y:j.y, x:j.x, z:j.z, w:j.w, b:j.b, t:Date.now() }).slice(-6); put('gwcam_maps', JSON.stringify(mk0)); return mapPic(j); })
       .then(function(m){ MP.push(m); if (MP.length > 12) MP.shift(); return m; }).catch(function(){ mt += 4e4; return null; }).then(function(m){ clearTimeout(t); mw = 0; return m; }); return mw;
   }
   // the picture's lower edge holds the map's credits, too small to read here: that part is left out and the credits stand in the strip's last line
@@ -204,19 +205,22 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     // no answer from the script: better the address this phone was once given than none
     if (!key() || !mine()) return far0(g).then(function(o){ var q = o.e && atShop(g); return q ? { a:q.a, shop:1, srv:1 } : o.e && key() ? near0(g) : o; }); return near0(g).then(function(o){ return o.e ? far0(g).then(function(q){ return q.e ? o : q; }) : o; });
   }
-  var MSG = { nokey:'The address lookup is not set up yet.', 'used up':'Today\'s free address lookups are used up.', busy:'The address service is busy.', 'outside India':'The address works only in India.' };
+  // the day's free lookups and maps start again at midnight UTC, 5:30 AM in India. These notes stand only on the screen, never on a photo or video
+  function again(){ return hm(new Date((Math.floor(Date.now()/864e5)+1)*864e5)); }
+  function usedUp(){ return 'Today\'s free address lookups are used up. New ones from '+again()+'.'; }
+  var MSG = { nokey:'The address lookup is not set up yet.', busy:'Many people are asking for an address now. It tries again by itself.', 'outside India':'The address works only in India.' };
   // the script's way: { shop:1, a } or Geoapify's things around (R, and Q = roads only)
   function far0(g){
     var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 20000);
     return fetch(HK+'?action=geo&y='+g.y.toFixed(6)+'&x='+g.x.toFixed(6)+'&r='+Math.round(g.r), { credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){ return q.json(); }).then(function(j){ clearTimeout(t);
-      if (j.error==='nokey') put('gwq_pub', null); if (!j.ok) return { e:MSG[j.error]||'No answer for the address.' }; if (j.shop){ adPut({ y:g.y, x:g.x, r:g.r, a:j.a, n:'', shop:1 }); return { a:j.a, shop:1, srv:1 }; } return done(g, j.R||[], j.Q); }).catch(function(){ clearTimeout(t); return { e:'No internet for the address.' }; });
+      if (j.error==='nokey') put('gwq_pub', null); if (!j.ok) return { e:j.error==='used up' ? usedUp() : MSG[j.error]||'No answer for the address.' }; if (j.shop){ adPut({ y:g.y, x:g.x, r:g.r, a:j.a, n:'', shop:1 }); return { a:j.a, shop:1, srv:1 }; } return done(g, j.R||[], j.Q); }).catch(function(){ clearTimeout(t); return { e:'No internet for the address.' }; });
   }
   function done(g, R, Q){ return pinAt(g).then(function(pin){ (Q||[]).forEach(function(o){ o.inb = inBox(o, g.y, g.x); }); R = R.concat(Q||[]); var w = place(R, g.r, pin); LR = { g:g, R:R, a:w.a }; if (!w.a) return { e:'No address is known here.' }; var n = mark(R, g, w.a); adPut({ y:g.y, x:g.x, r:g.r, a:w.a, n:n }); return { a:w.a, n:n }; }); }
   // the phone's own way, with the key it has
   function near0(g){
     var k0 = key(), one = function(more){ var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 7000), end = function(){ clearTimeout(t); };
       return fetch('https://api.geoapify.com/v1/geocode/reverse?format=json&lang=en&lat='+g.y.toFixed(6)+'&lon='+g.x.toFixed(6)+more+'&apiKey='+encodeURIComponent(k0), { referrerPolicy:'origin', credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){
-        if (q.status===401 || q.status===403){ var e1 = new Error('Geoapify does not accept the key.'); e1.key = 1; throw e1; } if (q.status===429) throw new Error('Today\'s free address lookups are used up.'); if (!q.ok) throw new Error('No answer for the address.'); return q.json(); }).then(function(j){ end(); return j.results||[]; }, function(e){ end(); throw e; }); };
+        if (q.status===401 || q.status===403){ var e1 = new Error('Geoapify does not accept the key.'); e1.key = 1; throw e1; } if (q.status===429) throw new Error(usedUp()); if (!q.ok) throw new Error('No answer for the address.'); return q.json(); }).then(function(j){ end(); return j.results||[]; }, function(e){ end(); throw e; }); };
     return one('&limit=10').then(function(R){ if (place(R, g.r).road) return { R:R };                                       // no road among the nearest things: ask for roads only
       return one('&type=street&limit=5').then(function(Q){ Q.forEach(function(o){ o.inb = inBox(o, g.y, g.x); }); return { R:R.concat(Q) }; }, function(){ return { R:R, part:1 }; }); }).then(function(o){ return pinAt(g).then(function(pin){
       var w = place(o.R, g.r, pin); LR = { g:g, R:o.R, a:w.a }; if (!w.a) throw new Error('No address is known here.'); var n = mark(o.R, g, w.a); if (!o.part) adPut({ y:g.y, x:g.x, r:g.r, a:w.a, n:n }); return { a:w.a, n:n };
@@ -229,7 +233,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     p.textContent = 'Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)';
     var sh = mine() && atShop(g); if (sh) LA = { y:g.y, x:g.x, r:g.r, a:sh.a, shop:1 }; else if (LA && LA.shop && !LA.srv) LA = null; $('i4').textContent = LA && LA.a && !LA.shop && far(LA, g) <= 25 ? CREDIT : ''; if (g.r > 200){ a.className = 'a'; a.textContent = 'Still rough, getting a better position...'; return; }
     if (!(LA && far(LA, g) <= 25)){ var kp0 = adHas(g); if (kp0) LA = { y:kp0.y, x:kp0.x, r:kp0.r, a:kp0.a, n:kp0.n, shop:kp0.shop, srv:kp0.shop, old:!adSure(kp0) }; }
-    var ok = LA && far(LA, g) <= 25, e = ok && LA.e, ago = Date.now()-lt; a.className = 'a'+(e ? ' w' : ''); a.textContent = !ok ? 'Finding the address...' : LA.a || e+' The photo gets the position.';
+    var ok = LA && far(LA, g) <= 25, e = ok && LA.e, ago = Date.now()-lt; a.className = 'a'+(e ? ' w' : ''); a.textContent = !ok ? 'Finding the address...' : LA.a || e+(/used up/.test(e) ? ' Photos and videos still work, with time and position.' : ' The photo gets the position.');
     if (mapOn() && !mw && !document.hidden && $('vw').hidden && Date.now()-mt > 20000 && (g.r <= 60 || Date.now()-t0 > 5000) && !mapHas(g)) mapGet(g);
     // due: moved (every 20 seconds at most; the first three in a minute sooner, because the position often jumps at first), position now good enough for a house number, a failure half a minute ago, or the key has just come
     LT = LT.filter(function(t){ return Date.now()-t < 60000; }); var due = !ok || LA.old ? ago > (LT.length < 3 ? 2000 : 20000) : e ? ago > 30000 : LA.srv ? ago > 120000 : LA.r > 60 && g.r <= 60;                                       // a shop's address from the script is asked again after 2 minutes, it may have been changed
@@ -352,6 +356,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     var words = function(){
       cw = all-(mz && mz+gap0); wide = cw-2*p; T = []; h = 0; q.font = font(52, 1, u); put1(when, q.measureText(when).width > wide ? 46 : 52, '#ffffff', 1, 0); if (x.ad) put1(x.ad, 33, '#ffffff', 1, 12); if (x.ad && x.nr) put1(x.nr, 28, '#eef2f7', 0, 6); if (x.msg) put1(x.msg, 32, x.bad ? '#fcd34d' : '#eef2f7', 0, 12);
       if (g) put1('Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)', 28, '#dbe3ee', 0, 12); else if (!x.msg) put1('No location', 33, '#fcd34d', 1, 14); put1(wd(d)+', GMT '+off(d), 27, '#dbe3ee', 0, 8);
+      if (x.note) put1(x.note, 25, '#fcd34d', 0, 8);
       // the free plan asks for the last line; it is left out where nothing of theirs is used
       if (cr) put1(cr, 17, 'rgba(219,227,238,.75)', 0, 10); T.forEach(function(l){ h += (l[1]*1.12+l[4])*u; }); h += 2*p; };
     // the map is a square as high as the text beside it
@@ -367,7 +372,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     var c = $('pn'), dpr = Math.min(3, devicePixelRatio||1), W = Math.round(FR.w*dpr), H = Math.round(FR.h*dpr), t = Date.now(), g = best(t), d = new Date(t), a = $('i2'), ok = g && LA && LA.a && far(LA, g) <= (rec ? 40 : 25) && !(g.r > 200); if (!st || W < 50){ c.hidden = true; return; } c.hidden = false;
     // only as high as the panel can get
     var k = Math.min(H, Math.round(Math.min(W, H*1.1)*.75)); if (c.width!==W || c.height!==k){ c.width = W; c.height = k; } c.style.bottom = FR.lift+'px'; var q = c.getContext('2d'); q.clearRect(0, 0, W, k); q.save(); q.translate(0, k-H);
-    var b = panel(q, { ms:t, g:g, ad:ok ? LA.a : '', nr:ok ? LA.n : '', shop:ok && LA.shop, map:g && mapOn() ? mapHas(g) : null, msg:ok ? '' : a.textContent, bad:/w/.test(a.className) }, W, H, dmy(d)+'   '+(vid ? hms(d) : hm(d)), FR.wide ? FR.wide*dpr : 0); q.restore(); $('zm').style.bottom = Math.round(FR.y+FR.lift+(H-b.y)/dpr+10)+'px';
+    var b = panel(q, { ms:t, g:g, ad:ok ? LA.a : '', nr:ok ? LA.n : '', shop:ok && LA.shop, map:g && mapOn() ? mapHas(g) : null, note:mapU && mapOn() && g && !mapHas(g) && !/used up/.test(a.textContent) ? 'Today\'s small maps are used up. New ones from '+again()+'.' : '', msg:ok ? '' : a.textContent, bad:/w/.test(a.className) }, W, H, dmy(d)+'   '+(vid ? hms(d) : hm(d)), FR.wide ? FR.wide*dpr : 0); q.restore(); $('zm').style.bottom = Math.round(FR.y+FR.lift+(H-b.y)/dpr+10)+'px';
   }
   function hms(d){ return hm(d).replace(' ', ':'+n2(d.getSeconds())+' '); }
   function under(x){
