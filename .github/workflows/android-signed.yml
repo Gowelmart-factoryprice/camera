@@ -1,0 +1,29 @@
+# The signed file that people download: does it install and open, and does it see no update?
+name: Android app, signed file
+on:
+  workflow_dispatch:
+  push:
+    paths: ['app/GoWelMart-GPS-Camera.apk', '.github/workflows/android-signed.yml']
+permissions:
+  contents: write
+jobs:
+  opens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - run: test "$(sha256sum app/GoWelMart-GPS-Camera.apk | cut -c1-64)" = "$(jq -r .sha256 app/version.json)"
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
+          script: sh android/test/signed.sh
+      - if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete android-signed --yes 2>/dev/null || true
+          gh release create android-signed signed/* --draft --title "Check of the signed file" --notes "Commit ${{ github.sha }}"

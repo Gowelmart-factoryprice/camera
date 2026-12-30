@@ -1,0 +1,68 @@
+package in.gowelmart.gpscamera;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/** A full page with a heading, a line of text, one button and, if wanted, a second one. */
+final class Page {
+    final LinearLayout view;
+    final TextView text;
+    final Button go, other;
+
+    Page(Context c, String head, String say, String press, Runnable run) {
+        int p = Math.round(24 * c.getResources().getDisplayMetrics().density);
+        view = new LinearLayout(c);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(p, p, p, p);
+        view.setBackgroundColor(c.getColor(R.color.bg));
+        view.setClickable(true);      // nothing below it can be pressed
+        TextView h = new TextView(c);
+        h.setText(head);
+        h.setTextSize(22);
+        h.setTextColor(Color.WHITE);
+        h.setGravity(Gravity.CENTER);
+        text = new TextView(c);
+        text.setText(say);
+        text.setTextSize(16);
+        text.setTextColor(0xffb6c2d4);
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(0, p / 2, 0, p);
+        go = button(c, press, 0xff0f766e, run);
+        other = button(c, "", 0xff1e293b, null);
+        other.setVisibility(View.GONE);
+        view.addView(h);
+        view.addView(text);
+        add(go, p);
+        add(other, p);
+    }
+
+    private void add(Button b, int p) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, p * 2 + p / 4);
+        l.bottomMargin = p / 2;
+        view.addView(b, l);
+    }
+
+    private static Button button(Context c, String t, int color, Runnable run) {
+        Button b = new Button(c);
+        b.setText(t);
+        b.setTextSize(17);
+        b.setTextColor(Color.WHITE);
+        b.setAllCaps(false);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
+        if (run != null) b.setOnClickListener(v -> run.run());
+        return b;
+    }
+
+    void second(String t, Runnable run) {
+        other.setText(t);
+        other.setOnClickListener(v -> run.run());
+        other.setVisibility(View.VISIBLE);
+    }
+}
