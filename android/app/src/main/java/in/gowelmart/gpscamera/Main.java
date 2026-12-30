@@ -308,20 +308,36 @@ public class Main extends Activity {
         if (asks.size() == 1) ask();
     }
 
+    private boolean all(String[] p) { boolean r = true; for (String x : p) r &= has(x); return r; }
+
     private void ask() {
         Ask a = asks.peek();
         if (a == null) return;
+        if (all(a.p)) { asks.poll(); a.t.go(true); ask(); return; }
         a.at = SystemClock.elapsedRealtime();
         requestPermissions(a.p, 1);
+    }
+
+    // no answer at all: Android was still showing the question of this app's earlier start (the screen was made anew meanwhile). Then it is looked at again when the question is gone
+    private int cut;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (cut > 0) root.postDelayed(this::ask, 400);
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] g) {
         super.onRequestPermissionsResult(code, p, g);
+        if (g.length == 0 && asks.peek() != null && ++cut < 5) {
+            root.postDelayed(() -> { if (hasWindowFocus() && cut > 0) ask(); }, 1500);
+            return;
+        }
+        cut = 0;
         Ask a = asks.poll();
         if (a == null) return;
-        boolean all = true;
-        for (String x : a.p) all &= has(x);
+        boolean all = all(a.p);
         // refused for good: Android shows no question any more. After a tap on "Try again" the right settings page opens instead
         long now = SystemClock.elapsedRealtime();
         if (!all && now - a.at < 500 && now - touched < 2500 && !(a.p == PLACE && has(PLACE[1])))
@@ -363,11 +379,11 @@ public class Main extends Activity {
         public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback c) {
             if (!ours(Uri.parse(origin))) { c.invoke(origin, false, false); return; }
             need(PLACE, ok -> {
-                if (BuildConfig.DEBUG) android.util.Log.i("GWCAM", "location question: " + ok + " fine " + has(PLACE[0]) + " coarse " + has(PLACE[1]));
-                c.invoke(origin, ok || has(PLACE[1]), false);
-                // allowed, but the phone's location is switched off: after a tap on "Turn on location" open that switch
+                // a WebView does not notice that the phone's location is switched off, it only finds nothing. So it is told "no": the page then shows its card,
+                // and a tap on "Turn on location" there opens the phone's switch
                 LocationManager m = getSystemService(LocationManager.class);
                 boolean on = m.isProviderEnabled(LocationManager.GPS_PROVIDER) || m.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+                c.invoke(origin, on && (ok || has(PLACE[1])), false);
                 if (!on && SystemClock.elapsedRealtime() - touched < 1500) settings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "Switch on Location, then come back");
             });
         }
@@ -461,9 +477,11 @@ public class Main extends Activity {
 
     // ---- a full page with one button ----
     private void old() {
-        note("One update is needed", "This phone's \"Android System WebView\" is too old or switched off. Update it in the Play Store, then open this app again.", "Open Play Store", () -> {
-            Uri u = Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview");
-            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { }
+        // on Android 7 to 9 Chrome itself usually does this work, later "Android System WebView"
+        android.content.pm.PackageInfo w = WebViewCompat.getCurrentWebViewPackage(this);
+        String p = w == null ? "com.google.android.webview" : w.packageName, n = p.equals("com.android.chrome") ? "Chrome" : "Android System WebView";
+        note("One update is needed", "\"" + n + "\" on this phone is " + (w == null ? "missing or switched off" : "too old") + ". Update it in the Play Store, then close this app and open it again.", "Open Play Store", () -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + p))); } catch (ActivityNotFoundException ignored) { }
         });
     }
 
