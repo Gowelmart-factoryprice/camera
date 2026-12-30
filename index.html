@@ -225,13 +225,18 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 
   // ---- the camera ----
   var st = null, tr = null, front = get('gwcam_front')==='1', z = 1, zc = null, torch = 0, tilt = 0, t0 = Date.now(), cn = 0;
+  // the preview is 1440 x 1080 so that it runs smoothly; the photo itself comes from the camera in full size (snap). Only where the phone does not give that, the preview is big and the photo is cut from it
+  function big(){ return !window.ImageCapture || get('gwcam_big')==='1'; }
+  var ic = null, want = null;
   function camOn(){
     if (st) return; var my = ++cn, no = $('no'); if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ camNo({}); return; }
     // a video asks for the microphone with the camera; without it the video has no sound
-    var pic = vid ? { facingMode:front ? 'user' : 'environment', width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30, max:30 } } : { facingMode:front ? 'user' : 'environment', width:{ ideal:2560 }, height:{ ideal:1920 }, aspectRatio:{ ideal:4/3 } };
+    var pic = vid ? { facingMode:front ? 'user' : 'environment', width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30, max:30 } } : { facingMode:front ? 'user' : 'environment', width:{ ideal:big() ? 2560 : 1440 }, height:{ ideal:big() ? 1920 : 1080 }, aspectRatio:{ ideal:4/3 }, frameRate:{ ideal:30 } };
     var ask = function(snd){ return navigator.mediaDevices.getUserMedia({ audio:snd, video:pic }); };
     (vid ? ask({ echoCancellation:false, noiseSuppression:true, autoGainControl:true }).catch(function(){ if (my!==cn) throw {}; return ask(false).then(function(s){ if (my===cn) toast('Video without sound: the microphone is not allowed.', 4500); return s; }); }) : ask(false)).then(function(s){
-      if (my!==cn || document.hidden){ s.getTracks().forEach(function(t){ t.stop(); }); return; } st = s; tr = s.getVideoTracks()[0]; no.hidden = true; $('v').className = front ? 'me' : ''; $('v').srcObject = s; $('v').play().catch(function(){});
+      if (my!==cn || document.hidden){ s.getTracks().forEach(function(t){ t.stop(); }); return; } st = s; tr = s.getVideoTracks()[0]; no.hidden = true; ic = want = null;
+      if (!vid && window.ImageCapture) try{ ic = new ImageCapture(tr); var mine0 = ic; ic.getPhotoCapabilities().then(function(k){ var w = k.imageWidth && k.imageWidth.max, h = k.imageHeight && k.imageHeight.max; if (ic!==mine0 || !w || !h) return; w = Math.min(4096, Math.max(w, h)); want = { imageWidth:w, imageHeight:Math.round(w*3/4) }; }).catch(function(){}); }catch(e){ ic = null; }
+      $('v').className = front ? 'me' : ''; $('v').srcObject = s; $('v').play().catch(function(){});
       var c = tr.getCapabilities ? tr.getCapabilities() : {}; torch = 0; $('fl').className = 'ic'; $('fl').hidden = !c.torch; z = 1; zc = c.zoom && c.zoom.max > 1 ? c.zoom : null; $('zm').hidden = !zc; $('zm').textContent = '1x';
       tr.addEventListener('ended', function(){ if (st===s){ camOff(); if (!document.hidden) camNo({}); } });
     }).catch(function(e){ if (my===cn) camNo(e||{}); });
@@ -240,7 +245,9 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function camNo(e){ var d = e.name==='NotAllowedError', b = e.name==='NotReadableError', no = $('no'); $('sh').disabled = true; $('zm').hidden = true; no.hidden = false;
     no.innerHTML = '<b>'+(d ? 'The camera is not allowed' : b ? 'The camera is busy' : 'The camera did not open')+'</b><p>'+(d ? (ios ? 'Allow the camera for this page in the phone\'s settings, then try again.' : 'Tap the sign left of the page\'s address (in the app: hold its icon, then App info), allow <b>Camera</b> and <b>Location</b>, then try again.') : b ? 'Close the other app that uses it, then try again.' : 'Try again, or use the phone\'s own camera.')+'</p><button class="b go" id="ag">Try again</button><label class="b">Use the phone\'s own camera<input type="file" accept="image/*" capture="environment" data-own></label>'; }
   $('v').addEventListener('playing', function(){ $('sh').disabled = !st; });
-  function zoom(n){ if (!zc || !tr) return; z = Math.max(1, zc.min, Math.min(zc.max, 10, n)); $('zm').textContent = (Math.round(z*10)/10)+'x'; tr.applyConstraints({ advanced:[torch ? { zoom:z, torch:true } : { zoom:z }] }).catch(function(){}); }
+  function zoom(n){ if (!zc || !tr) return; z = Math.max(1, zc.min, Math.min(zc.max, 10, n)); $('zm').textContent = (Math.round(z*10)/10)+'x'; zGo(); }
+  // one change at a time and only the newest: pinching sends dozens a second, which made the picture stutter
+  var zb = 0, zn = 0; function zGo(){ if (zb){ zn = 1; return; } if (!tr) return; zb = 1; zn = 0; tr.applyConstraints({ advanced:[torch ? { zoom:z, torch:true } : { zoom:z }] }).catch(function(){}).then(function(){ zb = 0; if (zn) zGo(); }); }
   var pt = {}, pd = 0, pz = 1, gap = function(){ var K = Object.keys(pt); return K.length===2 ? Math.hypot(pt[K[0]].x-pt[K[1]].x, pt[K[0]].y-pt[K[1]].y) : 0; };
   $('see').addEventListener('pointerdown', function(e){ pt[e.pointerId] = { x:e.clientX, y:e.clientY }; pd = gap(); pz = z; });
   $('see').addEventListener('pointermove', function(e){ if (!pt[e.pointerId]) return; pt[e.pointerId] = { x:e.clientX, y:e.clientY }; var g = gap(); if (pd && g) zoom(pz*g/pd); });
@@ -250,12 +257,15 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function turned(){ var o = screen.orientation; return o && o.angle===0 && innerHeight > innerWidth ? front ? (4-tilt)%4 : tilt : 0; }
   function pict(b){ return new Promise(function(ok, no){ var e = new Image(), u = URL.createObjectURL(b); e.onload = function(){ ok({ e:e, w:e.naturalWidth, h:e.naturalHeight, u:u }); }; e.onerror = function(){ URL.revokeObjectURL(u); no(new Error('image')); }; e.src = u; }); }
   function blobOf(c, q){ return new Promise(function(ok, no){ c.toBlob(function(b){ b ? ok(b) : no(new Error('blob')); }, 'image/jpeg', q); }); }
-  function snap(){                                                                                                           // the picture as seen now; a sharper one from the camera itself if it gives one of the same shape in time (not with light or zoom)
-    var v = $('v'), c = document.createElement('canvas'), W = c.width = v.videoWidth, H = c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
-    var plain = function(){ return blobOf(c, .95).then(pict); }; if (torch || z!==1 || !window.ImageCapture || !tr) return plain();
-    var fine = new Promise(function(ok, no){ setTimeout(function(){ no(new Error('late')); }, 5000); new ImageCapture(tr).takePhoto().then(ok, no); }).then(pict);
-    return fine.then(function(p){ if ((p.w > p.h)!==(W > H) || p.w*p.h <= W*H || Math.abs(Math.max(p.w, p.h)/Math.min(p.w, p.h)-Math.max(W, H)/Math.min(W, H)) > .1){ URL.revokeObjectURL(p.u); return plain(); } return p; }).catch(plain);
+  // the picture as seen at the press (p, shown at once) and the full one from the camera itself (fine), used if it comes in time and shows the same
+  function snap(){
+    var v = $('v'), c = document.createElement('canvas'), W = c.width = v.videoWidth, H = c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); var odd = torch || z!==1, a = ic, go = function(o){ return o ? a.takePhoto(o) : a.takePhoto(); };
+    var fine = !a ? Promise.resolve(null) : Promise.race([go(want).catch(function(e){ if (!want) throw e; want = null; return go(); }), new Promise(function(ok, no){ setTimeout(function(){ no(new Error('late')); }, 5000); })]).then(pict).then(function(p){
+      var bad = (p.w > p.h)!==(W > H) || p.w*p.h <= W*H || Math.abs(Math.max(p.w, p.h)/Math.min(p.w, p.h)-Math.max(W, H)/Math.min(W, H)) > .1 || odd && !alike(p.e, c); if (!bad) return p; URL.revokeObjectURL(p.u); throw new Error('other'); }).catch(function(){ if (!odd && !document.hidden && a===ic && !big()) put('gwcam_big', '1'); return null; });
+    return blobOf(c, .9).then(function(b){ return { p:{ e:c, w:W, h:H, u:URL.createObjectURL(b) }, fine:fine }; });
   }
+  // with light or zoom some phones give a picture without them: both are made tiny and compared
+  function alike(a, b){ var g = [a, b].map(function(e){ var c = document.createElement('canvas'), q = c.getContext('2d'), L = [], m = 0; c.width = c.height = 24; q.imageSmoothingQuality = 'high'; q.drawImage(e, 0, 0, 24, 24); var d = q.getImageData(0, 0, 24, 24).data; for (var i = 0; i < d.length; i += 4){ L.push(d[i]+d[i+1]+d[i+2]); m += L[L.length-1]/576; } return L.map(function(v){ return v-m; }); }), x = 0, y = 0, z = 0; g[0].forEach(function(v, i){ x += v*g[1][i]; y += v*v; z += g[1][i]*g[1][i]; }); return x/Math.sqrt(y*z || 1) > .8; }
 
   // ---- the photos: the last 30 stay in this app's memory on the phone ----
   var P = [], cur = null, sel = null, db = null;
@@ -274,11 +284,12 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 
   function shoot(){
     if (!st || $('sh').disabled || !$('v').videoWidth) return; if (vid){ if (rec) recStop(); else recGo(0); return; } $('sh').disabled = true; $('fx').className = ''; void $('fx').offsetWidth; $('fx').className = 'go'; if (navigator.vibrate) navigator.vibrate(20);
-    var ms = Date.now(), q = turned(); snap().then(function(p){ take(p, ms, q); }).catch(function(){ toast('The photo did not work. Try again.'); }).then(function(){ $('sh').disabled = !st; });
+    var ms = Date.now(), q = turned(); snap().then(function(o){ take(o.p, ms, q, o.fine); return o.fine; }).catch(function(){ toast('The photo did not work. Try again.'); }).then(function(){ $('sh').disabled = !st; });
   }
-  function take(p, ms, q){
+  function take(p, ms, q, fine){
     var d = new Date(ms), x = { id:Math.max(ms, P[0] ? P[0].id+1 : 0), ms:ms, raw:p, q:q||0, wait:1, url:'', say:'Getting the location...', name:named(d, '.jpg') };
     P.forEach(function(o){ if (o.raw && !o.wait){ URL.revokeObjectURL(o.raw.u); o.raw = null; } }); P.unshift(x); trim(); open(x);
+    x.fine = fine && fine.then(function(f){ if (!f) return; if (x.gone){ URL.revokeObjectURL(f.u); return; } var o = x.raw; x.raw = f; show(x); setTimeout(function(){ URL.revokeObjectURL(o.u); }, 1000); });
     gpsAt(ms).then(function(g){ x.g = g; return finish(x, 1); });
   }
   // looks the address up, draws the strip and keeps the photo. first = also save it to the phone by itself, if that is on
@@ -286,7 +297,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     x.wait = 1; if (x.g && !(mine() && atShop(x.g))) x.say = 'Getting the address...'; show(x);
     // the photo waits 6 seconds at most for the map
     var mp = x.g ? Promise.race([mapGet(x.g), new Promise(function(ok){ setTimeout(ok, 6000, null); })]) : null;
-    return (x.g ? fresh().then(function(){ return addr(x.g); }) : Promise.resolve({})).then(function(o){ return Promise.resolve(mp).then(function(m){ x.map = m; return o; }); }).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||''; x.nr = o.n||''; x.shop = !!o.shop;
+    return (x.g ? fresh().then(function(){ return addr(x.g); }) : Promise.resolve({})).then(function(o){ return Promise.all([mp, x.fine]).then(function(m){ x.map = m[0]; return o; }); }).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||''; x.nr = o.n||''; x.shop = !!o.shop;
       x.bad = !x.g || !x.ad ? 1 : 0; x.say = !x.g ? (gs==='denied' ? NOLOC : 'The phone gave no location in time.') : x.ad || o.e+' Position only.'; return under(x); }).then(function(f){
       if (!f || x.gone) return; var old = x.url; x.f = f; x.url = URL.createObjectURL(f); x.wait = 0; x.saved = 0; if (old) setTimeout(function(){ URL.revokeObjectURL(old); }, 1000);
       if (first && auto()) down(x, 1); keep(x); show(x); thumb(); }).catch(function(){ if (x.gone) return; x.wait = 0; x.bad = 1; x.say = 'The details could not be put on the photo.'; show(x); });
@@ -354,7 +365,8 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     // some phones say yes to a kind they cannot record: an error or no data in the first seconds = the next kind, remembered
     m.onerror = function(){ if (R.n > 2e5) recStop(); else next(); }; m.onstop = function(){ if (!R.dead) recEnd(R, L[i]); };
     try{ m.start(1000); }catch(e){ next(); return; } R.ms = Date.now(); R.w = setTimeout(function(){ if (!R.n && !R.end) next(); }, 6000);
-    R.k = setInterval(frame, 33); R.t = setInterval(function(){ var s = (Date.now()-R.ms)/1000; $('rt').textContent = ms2(Math.floor(s))+' / '+ms2(MAXS)+(A.length ? '' : ', no sound'); if (s >= MAXS) recStop('3 minutes is the longest.'); }, 250); $('rt').textContent = '0:00 / '+ms2(MAXS)+(A.length ? '' : ', no sound');
+    if (v.requestVideoFrameCallback){ var on = function(){ if (R.end || R.dead) return; frame(); v.requestVideoFrameCallback(on); }; v.requestVideoFrameCallback(on); R.k = setInterval(function(){ if (Math.floor(Date.now()/1000)!==R.s) frame(); }, 250); } else R.k = setInterval(frame, 33);
+     R.t = setInterval(function(){ var s = (Date.now()-R.ms)/1000; $('rt').textContent = ms2(Math.floor(s))+' / '+ms2(MAXS)+(A.length ? '' : ', no sound'); if (s >= MAXS) recStop('3 minutes is the longest.'); }, 250); $('rt').textContent = '0:00 / '+ms2(MAXS)+(A.length ? '' : ', no sound');
     setTimeout(function(){ if (!R.dead) c.toBlob(function(b){ R.po = b; }, 'image/jpeg', .8); }, 300);
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ if (R.end || R.dead) l.release(); else R.lock = l; }).catch(function(){}); if (navigator.vibrate) navigator.vibrate(20); face();
     R.shot = function(){ return new Promise(function(ok){ if (R.po) ok(R.po); else c.toBlob(ok, 'image/jpeg', .8); }); };
