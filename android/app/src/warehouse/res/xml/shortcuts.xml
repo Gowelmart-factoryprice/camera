@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="link" android:enabled="true" android:shortcutShortLabel="@string/change_link">
+        <intent android:action="in.gowelmart.CHANGE_LINK" android:targetPackage="in.gowelmart.warehouse" android:targetClass="in.gowelmart.gpscamera.Main" />
+    </shortcut>
+</shortcuts>

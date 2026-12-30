@@ -62,14 +62,16 @@ import java.util.concurrent.Executors;
 
 /** The live camera page in its own app. The page stays the only thing to maintain; here is only what a WebView cannot do by itself. */
 public class Main extends Activity {
-    static final String HOST = "gowelmart-factoryprice.github.io", ORIGIN = "https://" + HOST, HOME = ORIGIN + "/camera/";
+    static final String HOST = "gowelmart-factoryprice.github.io", ORIGIN = "https://" + HOST, HOME = ORIGIN + BuildConfig.PAGE;
     static final String SIGNAL = "org.thoughtcrime.securesms";
-    static final int CAM = 7;
+    static final boolean TEAM = !BuildConfig.TEAM.isEmpty();
+    static final int CAM = 7, PICK = 8;
     static final String[] PLACE = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
 
     private FrameLayout root;
     private WebView web;
     private View note, full;
+    private Page page;
     private WebChromeClient.CustomViewCallback fullEnd;
     private ValueCallback<Uri[]> picked;
     private File shot;
@@ -95,7 +97,12 @@ public class Main extends Activity {
         update = new Update(this, root);
         if (!make()) return;
         // both questions once at the start, before the page asks for them at the same moment
-        need(join(PLACE, Manifest.permission.CAMERA), ok -> { if (web != null) web.loadUrl(HOME); });
+        if (!TEAM) need(join(PLACE, Manifest.permission.CAMERA), ok -> { if (web != null) web.loadUrl(HOME); });
+        else {
+            // the photo that was taken when Android closed this app to make room for the phone's camera
+            if (b != null && b.getString("shot") != null) shot = new File(b.getString("shot"));
+            if (b != null || !came(getIntent())) home();
+        }
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "RequiresFeature"})
@@ -127,7 +134,7 @@ public class Main extends Activity {
         WebViewCompat.addWebMessageListener(web, "GWNative", Collections.singleton(ORIGIN), (v, m, from, main, reply) -> {
             if (main) act(m.getData(), t -> runOnUiThread(() -> reply.postMessage(t)));
         });
-        WebViewCompat.addDocumentStartJavaScript(web, asset("bridge.js"), Collections.singleton(ORIGIN));
+        WebViewCompat.addDocumentStartJavaScript(web, "window.GWTEAM='" + BuildConfig.TEAM + "';\n" + asset("bridge.js"), Collections.singleton(ORIGIN));
         root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
         return true;
     }
@@ -143,7 +150,7 @@ public class Main extends Activity {
             switch (o.getString("do")) {
                 case "new": {
                     String f = SystemClock.elapsedRealtime() + "-" + (++files);
-                    String name = o.getString("name").replaceAll("[^A-Za-z0-9._-]", "_");
+                    String name = o.getString("name").replaceAll("[^A-Za-z0-9._ -]", "_");
                     work(r, n, () -> {
                         File d = new File(out(), f);
                         if (!d.mkdirs() || !new File(d, name).createNewFile()) throw new IOException("new");
@@ -161,7 +168,7 @@ public class Main extends Activity {
                 }
                 case "save": {
                     String f = o.getString("f");
-                    Runnable go = () -> work(r, n, () -> { save(file(f)); return new JSONObject(); });
+                    Runnable go = () -> work(r, n, () -> { File x = file(f); save(x); if (x.getName().endsWith(".csv")) runOnUiThread(() -> say("Saved in Downloads")); return new JSONObject(); });
                     if (Build.VERSION.SDK_INT >= 29) go.run();
                     else need(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, ok -> go.run());
                     break;
@@ -172,10 +179,10 @@ public class Main extends Activity {
                     boolean pic = false, vid = false;
                     for (int i = 0; i < a.length(); i++) {
                         File x = file(a.getString(i));
-                        if (x.getName().endsWith(".jpg")) pic = true; else vid = true;
+                        if (x.getName().matches(".*\\.(mp4|webm)")) vid = true; else pic = true;
                         u.add(FileProvider.getUriForFile(this, getPackageName() + ".files", x));
                     }
-                    share(u, pic && vid ? "*/*" : pic ? "image/jpeg" : vid ? "video/*" : "text/plain", o.optString("text"), o.optString("title"));
+                    share(u, pic && vid ? "*/*" : pic ? "image/*" : vid ? "video/*" : "text/plain", o.optString("text"), o.optString("title"));
                     done(r, n, new JSONObject());
                     break;
                 }
@@ -188,6 +195,34 @@ public class Main extends Activity {
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     done(r, n, new JSONObject());
                     break;
+                // the page's question whether the location is allowed; a WebView answers that wrongly or not at all
+                case "place":
+                    done(r, n, new JSONObject().put("state", has(PLACE[0]) || has(PLACE[1]) ? "granted" : "prompt"));
+                    break;
+                // the Sheet refused the private link, or it belongs to the other team
+                case "link": {
+                    String w = o.getString("why");
+                    done(r, n, new JSONObject());
+                    if (TEAM && "bad".equals(w)) ask("This link has stopped", "It does not work any more. Ask for a new one, copy it, then press Paste the link.");
+                    else if (TEAM && "device".equals(w)) ask("Not approved yet", "This link works only on the owner's approved devices. Make a fresh link in the purchase Sheet (Purchase sync, then Phone page link), copy it, then press Paste the link.");
+                    else if (TEAM && "team".equals(w)) { keep(null); ask("Link of the other team", "This app is for the " + TEAMNAME + " team, and that link is for the other one. Copy the right link, then press Paste the link."); }
+                    break;
+                }
+                // a photo that another app shared, in pieces
+                case "give": {
+                    int k = o.getInt("k");
+                    long at = o.getLong("at");
+                    List<File> l = handed;
+                    work(r, n, () -> {
+                        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(l.get(k), "r")) {
+                            byte[] b = new byte[(int) Math.min(768 * 1024, f.length() - at)];
+                            f.seek(at);
+                            f.readFully(b);
+                            return new JSONObject().put("d", Base64.encodeToString(b, Base64.NO_WRAP));
+                        }
+                    });
+                    break;
+                }
                 case "say":
                     say(o.getString("text"));
                     done(r, n, new JSONObject());
@@ -223,6 +258,7 @@ public class Main extends Activity {
     }
 
     private void clean() {
+        for (String n : new String[]{"pick", "come"}) wipe(new File(getCacheDir(), n), System.currentTimeMillis() - 86400000L);
         long old = System.currentTimeMillis() - 86400000L;
         File[] l = out().listFiles();
         if (l != null) for (File d : l) if (d.lastModified() < old) {
@@ -232,8 +268,17 @@ public class Main extends Activity {
         }
     }
 
+    private static void wipe(File d, long before) {
+        File[] l = d.listFiles();
+        if (l != null) for (File x : l) if (x.lastModified() < before && !x.isDirectory() || x.isDirectory() && x.lastModified() < before) {
+            File[] in = x.listFiles();
+            if (in != null) for (File y : in) y.delete();
+            x.delete();
+        }
+    }
+
     private void save(File f) throws IOException {
-        String type = f.getName().endsWith(".jpg") ? "image/jpeg" : f.getName().endsWith(".mp4") ? "video/mp4" : "video/webm";
+        String type = f.getName().endsWith(".jpg") ? "image/jpeg" : f.getName().endsWith(".mp4") ? "video/mp4" : f.getName().endsWith(".csv") ? "text/csv" : f.getName().endsWith(".png") ? "image/png" : "video/webm";
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
@@ -393,6 +438,12 @@ public class Main extends Activity {
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams f) {
             if (picked != null) picked.onReceiveValue(null);
             picked = cb;
+            if (!f.isCaptureEnabled()) {
+                Intent g = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, f.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                try { startActivityForResult(g, PICK); }
+                catch (ActivityNotFoundException e) { picked = null; cb.onReceiveValue(null); say("No app for photos on this phone"); }
+                return true;
+            }
             need(new String[]{Manifest.permission.CAMERA}, ok -> {
                 try {
                     if (!ok) throw new IOException("camera");
@@ -437,9 +488,163 @@ public class Main extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (code != CAM || picked == null) return;
-        picked.onReceiveValue(result == RESULT_OK && shot != null && shot.length() > 0 ? new Uri[]{Uri.fromFile(shot)} : null);
+        if (code == PICK) {
+            List<Uri> u = result == RESULT_OK && data != null ? uris(data) : new ArrayList<>();
+            ValueCallback<Uri[]> c = picked;
+            picked = null;
+            if (c == null) return;
+            if (u.isEmpty()) { c.onReceiveValue(null); return; }
+            fetch(u, "pick", l -> {
+                Uri[] a = new Uri[l.size()];
+                for (int i = 0; i < a.length; i++) a[i] = Uri.fromFile(l.get(i));
+                c.onReceiveValue(a.length == 0 ? null : a);
+            });
+            return;
+        }
+        if (code != CAM) return;
+        boolean ok = result == RESULT_OK && shot != null && shot.length() > 0;
+        if (picked == null) {      // this app was closed meanwhile: the photo comes in like a shared one, so it is not lost
+            if (TEAM && ok) { come = Collections.singletonList(shot); give(); }
+            return;
+        }
+        picked.onReceiveValue(ok ? new Uri[]{Uri.fromFile(shot)} : null);
         picked = null;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        if (TEAM && picked != null && shot != null) b.putString("shot", shot.getPath());
+    }
+
+    // ---- photos of other apps: copied here with their name and time, because the page takes the photo's time from the file ----
+    interface Files { void go(List<File> l); }
+
+    @SuppressWarnings("deprecation")
+    private static List<Uri> uris(Intent i) {
+        List<Uri> l = new ArrayList<>();
+        ClipData c = i.getClipData();
+        if (c != null) for (int k = 0; k < c.getItemCount(); k++) if (c.getItemAt(k).getUri() != null) l.add(c.getItemAt(k).getUri());
+        if (l.isEmpty() && Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) {
+            ArrayList<Uri> e = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (e != null) l.addAll(e);
+        }
+        if (l.isEmpty() && Intent.ACTION_SEND.equals(i.getAction())) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) l.add(u); }
+        if (l.isEmpty() && i.getData() != null) l.add(i.getData());
+        return l.size() > 10 ? l.subList(0, 10) : l;
+    }
+
+    private void fetch(List<Uri> u, String dir, Files then) {
+        disk.execute(() -> {
+            List<File> l = new ArrayList<>();
+            for (int k = 0; k < u.size(); k++) try {
+                // only what another app hands over, never a file of this app itself
+                if (!"content".equals(u.get(k).getScheme()) || (getPackageName() + ".files").equals(u.get(k).getAuthority())) continue;
+                String name = "photo.jpg";
+                long at = 0;
+                try (android.database.Cursor c = getContentResolver().query(u.get(k), null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        int n = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME), m = c.getColumnIndex("last_modified"), d = c.getColumnIndex("date_modified");
+                        if (n >= 0 && c.getString(n) != null) name = c.getString(n).replaceAll("[^A-Za-z0-9._ -]", "_");
+                        if (m >= 0) at = c.getLong(m);
+                        if (at == 0 && d >= 0) at = c.getLong(d) * 1000;
+                    }
+                } catch (RuntimeException ignored) { }      // some apps answer nothing about their files
+                File d = new File(new File(getCacheDir(), dir), System.currentTimeMillis() + "-" + (++files));
+                if (!d.mkdirs()) continue;
+                File f = new File(d, name.isEmpty() ? "photo.jpg" : name);
+                try (InputStream i = getContentResolver().openInputStream(u.get(k)); OutputStream o = new FileOutputStream(f)) { copy(i, o); }
+                if (at > 0) f.setLastModified(at);
+                l.add(f);
+            } catch (IOException | RuntimeException e) { android.util.Log.w("GoWelMart", "photo not read: " + e.getClass().getSimpleName()); }
+            runOnUiThread(() -> { if (l.size() < u.size()) say(l.isEmpty() ? "The photo could not be read" : "Not all photos could be read"); then.go(l); });
+        });
+    }
+
+    // ---- the private link of the Purchase and the Warehouse app. It is never in the app itself: each phone gets it once ----
+    private static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile("(?:^|[#/\\s])([\\w-]{20,}\\.[0-9a-f]{20,}(?:\\.[0-9a-f]{32})?)(?=$|[\\s?&\"'<>)])");
+    private static final String TEAMNAME = "p".equals(BuildConfig.TEAM) ? "Purchase" : "Warehouse";
+    private List<File> come = Collections.emptyList(), handed = come;
+    private boolean ready, fresh, linking;
+
+    private android.content.SharedPreferences mem() { return getSharedPreferences("app", MODE_PRIVATE); }
+
+    private void keep(String l) { if (l == null) mem().edit().remove("link").apply(); else mem().edit().putString("link", l).apply(); }
+
+    private static String linkIn(CharSequence t) {
+        java.util.regex.Matcher m = LINK.matcher(t == null ? "" : t.length() > 4000 ? t.subSequence(0, 4000) : t);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private void home() {
+        String l = mem().getString("link", null);
+        if (l == null) ask("Open your link once", "Copy the " + TEAMNAME + " link that you got (press and hold it, then Copy). Then press Paste the link. After that this app opens by itself.");
+        else go(l);
+    }
+
+    private void go(String l) {
+        unnote();
+        if (web == null) { old(); return; }
+        ready = false;
+        // the page would not start again for a change behind the # only
+        String now = web.getUrl();
+        fresh = now != null && now.startsWith(HOME);
+        web.loadUrl(HOME + (fresh ? "?a=" + System.currentTimeMillis() : "") + "#" + l);
+    }
+
+    private void ask(String head, String text) {
+        note(head, text, "Paste the link", () -> {
+            ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
+            String l = c == null || c.getItemCount() == 0 ? null : linkIn(c.getItemAt(0).coerceToText(this));
+            if (l == null) say("No GoWelMart link was copied. Copy it first, then press here again."); else take(l);
+        });
+        linking = true;
+        if (mem().getString("link", null) != null) page.second("Back", this::home);
+    }
+
+    // the third part of an owner's link is good once: it is used now and not kept
+    private void take(String l) {
+        String[] p = l.split("\\.");
+        keep(p[0] + "." + p[1]);
+        go(l);
+    }
+
+    // what another app or the download page sent. true = this shows something by itself
+    private boolean came(Intent i) {
+        if (!TEAM || i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        String a = i.getAction();
+        if ("in.gowelmart.CHANGE_LINK".equals(a)) { ask("Change the link", "Copy the new " + TEAMNAME + " link, then press Paste the link."); return true; }
+        boolean send = Intent.ACTION_SEND.equals(a) || Intent.ACTION_SEND_MULTIPLE.equals(a);
+        if (send && i.getType() != null && i.getType().startsWith("image/")) {
+            fetch(uris(i), "come", l -> { if (!l.isEmpty()) { come = l; give(); } });
+            return false;
+        }
+        String l = Intent.ACTION_VIEW.equals(a) ? linkIn(i.getDataString()) : send ? linkIn(i.getStringExtra(Intent.EXTRA_TEXT)) : null, now = mem().getString("link", null);
+        if (l == null) { if (send) say("No GoWelMart link in it"); return false; }
+        if (now == null) take(l);
+        else if ((l + ".").startsWith(now + ".") && l.length() == now.length()) return false;
+        else {      // any web page could send one: never change a working link without asking
+            note("Change to another link?", "This app already has a link. Change it only if you were given a new one.", "Use the new link", () -> take(l));
+            linking = true;
+            page.second("Keep the old one", this::home);
+        }
+        return true;
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); came(i); }
+
+    // hands shared photos to the page, once it is there
+    private void give() {
+        if (come.isEmpty() || !ready || web == null) return;
+        try {
+            JSONArray a = new JSONArray();
+            for (File f : come) a.put(new JSONObject().put("n", f.getName()).put("s", f.length()).put("t", f.lastModified()));
+            handed = come;
+            come = Collections.emptyList();
+            ready = false;      // the page starts anew with them
+            web.evaluateJavascript("window.GWShared&&GWShared(" + a + ")", null);
+        } catch (org.json.JSONException ignored) { }
     }
 
     private final class Client extends WebViewClient {
@@ -447,7 +652,7 @@ public class Main extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) {
             Uri u = q.getUrl();
-            if (!q.isForMainFrame() || ours(u) && u.getPath() != null && u.getPath().startsWith("/camera/")) return false;
+            if (!q.isForMainFrame() || ours(u) && u.getPath() != null && u.getPath().startsWith(BuildConfig.PAGE)) return false;
             if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { }
             return true;
         }
@@ -459,14 +664,18 @@ public class Main extends Activity {
         public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) {
             if (!q.isForMainFrame()) return;
             failed = true;
-            note("No internet", "The camera needs it the first time. It goes on by itself when the internet is there.", "Try again", () -> web.loadUrl(HOME));
+            note("No internet", "" + (TEAM ? "This app needs it." : "The camera needs it the first time.") + " It goes on by itself when the internet is there.", "Try again", Main.this::again);
             // the internet often comes a moment later: goes on by itself
             View n = note;
-            n.postDelayed(() -> { if (note == n && web != null) web.loadUrl(HOME); }, 4000);
+            n.postDelayed(() -> { if (note == n && web != null) again(); }, 4000);
         }
 
         @Override
-        public void onPageFinished(WebView v, String url) { if (!failed) unnote(); }
+        public void onPageFinished(WebView v, String url) {
+            if (!ours(Uri.parse(url))) return;
+            if (!failed && (!TEAM || !asking())) unnote();
+            if (!failed && TEAM) { ready = true; if (fresh) web.clearHistory(); fresh = false; give(); }
+        }
 
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
@@ -477,6 +686,11 @@ public class Main extends Activity {
             return true;
         }
     }
+
+    private void again() { if (TEAM) home(); else web.loadUrl(HOME); }
+
+    // a page about the link stays in front of the web page behind it
+    private boolean asking() { return note != null && linking; }
 
     // ---- a full page with one button ----
     private void old() {
@@ -490,8 +704,9 @@ public class Main extends Activity {
 
     private void note(String head, String text, String press, Runnable go) {
         unnote();
-        Page p = new Page(this, head, text, press, go);
-        root.addView(note = p.view, update == null || !update.showing() ? -1 : root.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
+        linking = false;
+        page = new Page(this, head, text, press, go);
+        root.addView(note = page.view, update == null || !update.showing() ? -1 : root.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void unnote() { if (note != null) root.removeView(note); note = null; }

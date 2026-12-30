@@ -3,18 +3,37 @@ android {
     namespace 'in.gowelmart.gpscamera'
     compileSdk 35
     defaultConfig {
-        applicationId 'in.gowelmart.gpscamera'   // never change: phones would see another app
         minSdk 24
         targetSdk 35
-        versionCode((findProperty('testCode') ?: '1') as int)                             // +1 for every new file, else phones refuse it
-        versionName '1.0'
+    }
+    // three apps from one code. The ids never change: phones would see another app. versionCode +1 for every new file, else phones refuse it
+    flavorDimensions = ['app']
+    productFlavors {
+        def site = 'https://gowelmart-factoryprice.github.io/'
+        def one = { f, id, code, name, page, down, link ->
+            f.dimension 'app'
+            f.applicationId id
+            f.versionCode((findProperty('testCode') ?: code) as int)
+            f.versionName name
+            f.buildConfigField 'String', 'PAGE', "\"$page\""                 // the only folder that opens inside the app
+            f.buildConfigField 'String', 'UPDATES', "\"$site$down\""         // version.json and the file are there
+            f.buildConfigField 'String', 'TEAM', "\"$link\""                 // p, q = opened with this team's private link; empty = no link
+        }
+        def qc = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/'
+        camera { one(it, 'in.gowelmart.gpscamera', '1', '1.0', '/camera/', 'camera/app/', '') }
+        purchase { one(it, 'in.gowelmart.purchase', '1', '1.0', qc, 'camera/purchase/', 'p') }
+        warehouse { one(it, 'in.gowelmart.warehouse', '1', '1.0', qc, 'camera/warehouse/', 'q') }
+    }
+    sourceSets {
+        purchase { res.srcDirs += 'src/link/res' }
+        warehouse { res.srcDirs += 'src/link/res' }
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes {
         // the tested build is made the same way as the real one, only with remote debugging and a throwaway key
-        debug { buildConfigField 'String', 'UPDATES', '"http://10.0.2.2:8000/"';  minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
-        release { buildConfigField 'String', 'UPDATES', '"https://gowelmart-factoryprice.github.io/camera/app/"';  minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+        debug { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
     }
     lint { abortOnError true; checkReleaseBuilds true }
 }

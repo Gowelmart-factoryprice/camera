@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install GoWelMart Purchase</title>
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0b1220"><link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e6edf7;font:16px/1.5 system-ui,sans-serif}main{max-width:480px;margin:0 auto;padding:32px 20px 48px}
+.top{display:flex;align-items:center;gap:14px}img{width:64px;height:64px;border-radius:14px}h1{font-size:22px;line-height:1.25;margin:0}p{margin:14px 0;color:#b6c2d4}
+a.go{display:block;margin:22px 0 6px;padding:16px;border-radius:14px;background:#0f766e;color:#fff;font-weight:700;font-size:18px;text-align:center;text-decoration:none}a.go:focus-visible{outline:3px solid #5eead4;outline-offset:3px}
+small{display:block;text-align:center;color:#94a3b8;font-size:14px}h2{font-size:17px;margin:30px 0 4px}ol{margin:0;padding-left:24px}li{margin:10px 0}b{color:#fff}#ip{background:#3b2a07;color:#fde68a;border-radius:12px;padding:12px 14px}a{color:#5eead4}
+#pc{display:none}#pc img{display:block;width:232px;height:auto;border-radius:12px;margin:14px 0}@media(min-width:760px){#pc{display:block}}#sh{display:block;width:100%;min-height:50px;margin-top:10px;border:1px solid #334155;border-radius:14px;background:none;color:#e6edf7;font:600 16px system-ui,sans-serif}#sh:focus-visible{outline:3px solid #5eead4}
+button.go{display:block;width:100%;min-height:56px;margin:14px 0;border:0;border-radius:14px;background:#0f766e;color:#fff;font:700 18px system-ui,sans-serif}button:focus-visible{outline:3px solid #5eead4;outline-offset:3px}.no{background:#3b2a07;color:#fde68a;border-radius:12px;padding:12px 14px}[hidden]{display:none!important}</style></head><body><main>
+<div class="top"><img src="icon.png" alt=""><h1>GoWelMart Purchase</h1></div>
+<p id="ip" class="no" hidden>This file is only for Android phones. On an iPhone or a computer, open your Purchase link in the browser.</p>
+<p id="na" class="no" hidden>The app is not on this phone yet. Download and install it first, then press Connect the app.</p>
+<h2>1. Install it</h2>
+<a class="go" href="GoWelMart-Purchase.apk" download>Download the app</a><small>For phones with Android 7 or newer. Version 1.0</small>
+<ol>
+<li>Tap <b>Download the app</b>. If Chrome says the file might be harmful, tap <b>Download anyway</b>.</li>
+<li>Tap <b>Open</b> when it is ready (or open it from Downloads).</li>
+<li>If the phone says it is not allowed to install unknown apps: tap <b>Settings</b>, switch on <b>Allow from this source</b>, then go back.</li>
+<li>Tap <b>Install</b>. If Play Protect asks, tap <b>More details</b>, then <b>Install anyway</b>.</li>
+</ol>
+<p>The warnings come because the app is not from the Play Store.</p>
+<h2>2. Connect it once</h2>
+<div id="c1" hidden><p>This browser already has your Purchase link. After the app is installed, press this button and the app opens with it.</p>
+<button class="go" id="co" type="button">Connect the app</button></div>
+<p id="c3" class="no" hidden>This browser has the Warehouse link. That one belongs in the <a href="../warehouse/">Warehouse app</a>.</p>
+<div id="c2"><p>The app needs your private Purchase link, the one you already open in the browser.</p>
+<ol>
+<li>Find the message with your Purchase link. Press and hold the link, then tap <b>Copy</b>.</li>
+<li>Open the app and press <b>Paste the link</b>.</li>
+</ol></div>
+<p id="c4" hidden>This browser has the Everything link. It works only on approved devices, and the app counts as a new one. Make a fresh link in the purchase Sheet (Purchase sync, then Phone page link), copy it, then press <b>Paste the link</b> in the app.</p>
+<p>The app remembers it, also after updates.</p>
+<h2>Give it to another phone</h2>
+<p>Send this page's link. It always has the newest version. The private link is not in it, so send that one separately.</p>
+<button id="sh" type="button">Copy the link of this page</button>
+<div id="pc"><p>Or point the phone's camera at this code:</p><img src="qr.svg" alt="QR code of this page"></div>
+</main><script>(function(){
+var $ = function(i){ return document.getElementById(i); }, L = '', side = '';
+if (!/Android/.test(navigator.userAgent)) $('ip').hidden = false; else if (/[?&]noapp/.test(location.search)) $('na').hidden = false;
+// the phone page is on the same address, so its link can be read here. It only goes to the app on this phone
+try { L = localStorage.getItem('gwq_link') || ''; side = JSON.parse(localStorage.getItem('gwq_data') || '{}').j.side || ''; } catch (e) {}
+if (/^[\w-]{20,}\.[0-9a-f]{20,}$/.test(L) && /Android/.test(navigator.userAgent)) {
+  if (side === 'all') { $('c4').hidden = false; $('c2').hidden = true; }
+  else if (side === 'q') $('c3').hidden = false;
+  else { $('c1').hidden = false; $('c2').hidden = true; }
+}
+$('co').onclick = function(){ location.href = 'intent://link/' + L + '#Intent;scheme=gowelmart-purchase;package=in.gowelmart.purchase;S.browser_fallback_url=' + encodeURIComponent('https://gowelmart-factoryprice.github.io/camera/purchase/?noapp=1') + ';end'; };
+var b = $('sh'), u = 'https://gowelmart-factoryprice.github.io/camera/purchase/', t = b.textContent;
+b.onclick = function(){ navigator.clipboard.writeText(u).then(function(){ b.textContent = 'Link copied'; setTimeout(function(){ b.textContent = t; }, 2500); }, function(){ prompt('Copy this link', u); }); };
+})();</script></body></html>

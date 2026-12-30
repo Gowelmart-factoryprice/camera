@@ -34,15 +34,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The app updates itself. app/version.json on the site: code = newest version, min = oldest one that may still be used, sha256 = the file's checksum.
- * Below min the camera is covered until the update is in; between min and code it is only offered, once a day.
- * No answer, no internet or a fault while updating never locks anyone out: then the camera can be used and the question comes again later.
+ * The app updates itself. version.json beside the file on the site: code = newest version, min = oldest one that may still be used, sha256 = the file's checksum.
+ * Below min the app is covered until the update is in; between min and code it is only offered, once a day.
+ * No answer, no internet or a fault while updating never locks anyone out: then the app can be used and the question comes again later.
  * Android itself refuses a file that is not signed with our key.
  */
 final class Update {
     private static final String DONE = BuildConfig.APPLICATION_ID + ".INSTALLED";
     private static final long AGAIN = 30 * 60000L;
 
+    private static final String SITE = BuildConfig.DEBUG ? "http://10.0.2.2:8000/" : BuildConfig.UPDATES;
     private final Activity me;
     private final FrameLayout root;
     private final ExecutorService line = Executors.newSingleThreadExecutor();
@@ -81,7 +82,7 @@ final class Update {
         looked = now;
         line.execute(() -> {
             try {
-                JSONObject o = new JSONObject(new String(read(BuildConfig.UPDATES + "version.json?" + System.currentTimeMillis()), "UTF-8"));
+                JSONObject o = new JSONObject(new String(read(SITE + "version.json?" + System.currentTimeMillis()), "UTF-8"));
                 int code = o.getInt("code"), min = o.getInt("min");
                 if (code <= BuildConfig.VERSION_CODE) return;
                 ui(() -> offer(o, min > BuildConfig.VERSION_CODE));
@@ -96,7 +97,7 @@ final class Update {
         if (!now && day.equals(me.getPreferences(Context.MODE_PRIVATE).getString("later", ""))) return;
         next = o;
         must = now;
-        show(now ? "Update needed" : "New version", "Version " + o.optString("name") + " is ready." + (now ? " It is needed to go on." : "") + " Your photos and settings stay.", "Update now", this::start);
+        show(now ? "Update needed" : "New version", "Version " + o.optString("name") + " is ready." + (now ? " It is needed to go on." : "") + " " + (BuildConfig.TEAM.isEmpty() ? "Your photos and settings stay." : "You stay signed in.") + "", "Update now", this::start);
         if (!now) page.second("Later", () -> { me.getPreferences(Context.MODE_PRIVATE).edit().putString("later", day).apply(); hide(); });
     }
 
@@ -159,7 +160,7 @@ final class Update {
         File f = new File(me.getCacheDir(), "update.apk");
         MessageDigest d = MessageDigest.getInstance("SHA-256");
         // the checksum in the address: never an older copy kept on the way
-        HttpURLConnection c = open(BuildConfig.UPDATES + o.getString("apk") + "?" + o.getString("sha256").substring(0, 12));
+        HttpURLConnection c = open(SITE + o.getString("apk") + "?" + o.getString("sha256").substring(0, 12));
         try (InputStream i = c.getInputStream(); OutputStream w = new FileOutputStream(f)) {
             byte[] b = new byte[32768];
             long all = c.getContentLength(), sum = 0;
@@ -210,6 +211,6 @@ final class Update {
     private void fail(String why) {
         busy = false;
         show("The update did not work", why, "Try again", this::start);
-        page.second("Use the camera for now", () -> { quiet = SystemClock.elapsedRealtime(); hide(); });
+        page.second("Go on without it for now", () -> { quiet = SystemClock.elapsedRealtime(); hide(); });
     }
 }
