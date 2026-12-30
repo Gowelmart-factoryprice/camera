@@ -84,18 +84,28 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function far(a, b){ var k = Math.PI/180, p = (a.y-b.y)*111320, q = (a.x-b.x)*111320*Math.cos(b.y*k); return Math.sqrt(p*p+q*q); }
 
   // ---- the address: { a, e } = found, or why not. Asked again only after 15 m, so the free lookups last ----
-  var AD = [], LA = null, lt = 0, lb = 0;
+  var AD = [], LA = null, lt = 0, lb = 0, LR = null;                                                                        // LR = the last answer, for "Address check" in the menu
+  // the address from Geoapify's nearest things (R). Its first one can be only a ward ("Ward 119, Chennai"), so the nearest one with a road counts. Wards, zones and divisions are left out: nobody uses them in an address.
+  // A house number only when that house is really near and stands on that road; a road further than 60 m, or a rough position, is "Near ..."; no road known = the nearest named place, else the area
+  function place(R, r){
+    var D = function(o){ return typeof o.distance==='number' ? o.distance : 1e9; }, S = R.slice().sort(function(a, b){ return D(a)-D(b); }), T = S.filter(function(o){ return o.street && (D(o) <= 150 || o.inb); })[0], H = T && r <= 60 && S.filter(function(o){ return o.housenumber && o.street===T.street && D(o) <= 60; })[0], B = H || T || S[0] || {}, L = [];
+    var add = function(v){ v = String(v||'').trim(); if (v && !/\b(ward|zone|division)\b/i.test(v) && !L.some(function(x){ return x.toLowerCase()===v.toLowerCase(); })) L.push(v); };
+    var N = !T && S.filter(function(o){ return o.name && /^(amenity|building)$/.test(o.result_type) && D(o) <= 100; })[0]; if (H) L.push(H.housenumber+', '+H.street); else if (T) L.push((D(T) > 60 || r > 60 ? 'Near ' : '')+T.street); else if (N) L.push('Near '+N.name);
+    var n = L.length, near = [B].concat(S.filter(function(o){ return D(o) <= 300; })), of = function(k){ return (near.filter(function(o){ return o[k]; })[0]||{})[k]; };
+    near.forEach(function(o){ [o.neighbourhood, o.quarter, o.suburb, o.district].forEach(function(v){ if (L.length < n+2) add(v); }); }); add(of('city')||of('county')); add([of('state'), of('postcode')].filter(Boolean).join(' ')); add(of('country')); return { a:L.join(', ').slice(0, 300), road:!!T };
+  }
+  // a road can be told by its middle point, which may be far away: then its outline must hold the position
+  function inBox(o, y, x){ var b = o.bbox, m = .0005; return !!b && y >= b.lat1-m && y <= b.lat2+m && x >= b.lon1-m && x <= b.lon2+m; }
   function addr(g){
     if (!key()) return Promise.resolve({ e:'nokey' }); if (g.r > 200) return Promise.resolve({ e:'The position is too rough for an address (within '+Math.round(g.r)+' m).' });
     var had = AD.filter(function(o){ return far(o, g) <= 15 && (o.r <= 60)===(g.r <= 60); }).sort(function(a, b){ return far(a, g)-far(b, g); })[0]; if (had) return Promise.resolve({ a:had.a });
-    var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 7000), k0 = key();
-    return fetch('https://api.geoapify.com/v1/geocode/reverse?format=json&lang=en&lat='+g.y.toFixed(6)+'&lon='+g.x.toFixed(6)+'&apiKey='+encodeURIComponent(k0), { referrerPolicy:'origin', credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){
-      if (q.status===401 || q.status===403){ var e1 = new Error('Geoapify does not accept the key.'); e1.key = 1; throw e1; } if (q.status===429) throw new Error('Today\'s free address lookups are used up.'); if (!q.ok) throw new Error('No answer for the address.'); return q.json(); }).then(function(j){
-      clearTimeout(t); var a = (j.results||[])[0]; if (!a) throw new Error('No address is known here.'); var m = isFinite(a.distance) ? +a.distance : 0, L = [];
-      // a house number only when the building is really near; else street and area
-      if (m <= 60 && g.r <= 60 && a.formatted) L = [a.formatted]; else [m <= 150 ? a.street : '', a.suburb||a.district, a.city||a.county, [a.state, a.postcode].filter(Boolean).join(' '), a.country].forEach(function(v){ if (v && L.indexOf(v)<0) L.push(v); });
-      var s = L.join(', ').slice(0, 300); if (!s) throw new Error('No address is known here.'); AD.push({ y:g.y, x:g.x, r:g.r, a:s }); if (AD.length > 60) AD.shift(); return { a:s };
-    }).catch(function(e){ clearTimeout(t); if (e.key) return keyAsk(1).then(function(n){ return n && key() && key()!==k0 ? addr(g) : { e:e.message }; }); return { e:/address|Geoapify/.test(e.message) ? e.message : 'No internet for the address.' }; });
+    var k0 = key(), one = function(more){ var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 7000), end = function(){ clearTimeout(t); };
+      return fetch('https://api.geoapify.com/v1/geocode/reverse?format=json&lang=en&lat='+g.y.toFixed(6)+'&lon='+g.x.toFixed(6)+more+'&apiKey='+encodeURIComponent(k0), { referrerPolicy:'origin', credentials:'omit', signal:c ? c.signal : undefined }).then(function(q){
+        if (q.status===401 || q.status===403){ var e1 = new Error('Geoapify does not accept the key.'); e1.key = 1; throw e1; } if (q.status===429) throw new Error('Today\'s free address lookups are used up.'); if (!q.ok) throw new Error('No answer for the address.'); return q.json(); }).then(function(j){ end(); return j.results||[]; }, function(e){ end(); throw e; }); };
+    return one('&limit=10').then(function(R){ if (place(R, g.r).road) return { R:R };                                       // no road among the nearest things: ask for roads only
+      return one('&type=street&limit=5').then(function(Q){ Q.forEach(function(o){ o.inb = inBox(o, g.y, g.x); }); return { R:R.concat(Q) }; }, function(){ return { R:R, part:1 }; }); }).then(function(o){
+      var w = place(o.R, g.r); LR = { g:g, R:o.R, a:w.a }; if (!w.a) throw new Error('No address is known here.'); if (!o.part){ AD.push({ y:g.y, x:g.x, r:g.r, a:w.a }); if (AD.length > 60) AD.shift(); } return { a:w.a };
+    }).catch(function(e){ if (e.key) return keyAsk(1).then(function(n){ return n && key() && key()!==k0 ? addr(g) : { e:e.message }; }); return { e:/address|Geoapify/.test(e.message) ? e.message : 'No internet for the address.' }; });
   }
   var NOLOC = 'Location is not allowed. Allow it for this page in the '+(ios ? 'phone\'s settings.' : 'browser\'s site settings.');
   function live(){                                                                                                           // the lines under the picture, the same as on the photo
@@ -259,11 +269,13 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
       + (HOME && !APP ? '<button class="r" data-m="i"><span>Install as app</span></button>' : '')
       + (key() ? '<button class="r" data-m="s"><span>Send this app to another phone<small>The link brings the address lookup with it. Only for your own people.</small></span></button>' : '')
       + '<label class="r"><span>Use the phone\'s own camera<small>For one photo. Same details below it.</small></span><input type="file" accept="image/*" capture="environment" data-own style="position:absolute;width:1px;height:1px;opacity:0"></label>'
-      + '<button class="r" data-m="g"><span>Messages for Signal<small>Type, save and pick the text that goes with the photo.</small></span></button><div class="r"><span>Address<small>'+(key() ? 'On. '+CREDIT+'.' : 'Off on this phone. Open the camera link you were sent, once.')+'</small></span></div></div>';
+      + '<button class="r" data-m="g"><span>Messages for Signal<small>Type, save and pick the text that goes with the photo.</small></span></button>'+(LR ? '<button class="r" data-m="c"><span>Address check<small>If an address is wrong: open this and send a screenshot.</small></span></button>' : '')+'<div class="r"><span>Address<small>'+(key() ? 'On. '+CREDIT+'.' : 'Off on this phone. Open the camera link you were sent, once.')+'</small></span></div></div>';
     $('mn').hidden = false; history.pushState({ m:1 }, '');
   }
+  function check(){ var g = LR.g; $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Address check"><div class="h"><b>Address check</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><p class="nt">'+E(g.y.toFixed(6)+', '+g.x.toFixed(6)+' (within '+Math.round(g.r)+' m)')+'<br><b>'+E(LR.a||'-')+'</b><br>What Geoapify knows here, nearest first:</p>'
+      + LR.R.map(function(o){ return '<p class="nt">'+E((o.result_type||'?')+', '+(typeof o.distance==='number' ? Math.round(o.distance)+' m' : '?')+(o.street ? ', road: '+o.street : ', no road'))+'<br>'+E(o.formatted||'')+'</p>'; }).join('')+'</div>'; }
   $('mb').onclick = menu;
-  $('mn').onclick = function(e){ if (e.target===$('mn')){ menuOff(); return; } var c = e.target.closest('[data-k]'); if (c){ mDo(c.getAttribute('data-k')); return; } var b = e.target.closest('[data-m]'), m = b && b.getAttribute('data-m'); if (!m) return; if (m==='x') menuOff(); if (m==='g') mOpen();
+  $('mn').onclick = function(e){ if (e.target===$('mn')){ menuOff(); return; } var c = e.target.closest('[data-k]'); if (c){ mDo(c.getAttribute('data-k')); return; } var b = e.target.closest('[data-m]'), m = b && b.getAttribute('data-m'); if (!m) return; if (m==='x') menuOff(); if (m==='g') mOpen(); if (m==='c') check();
     if (m==='s'){ var u = myLink(), cp = function(){ navigator.clipboard.writeText(u).then(function(){ toast('Link copied'); }, function(){ toast('Could not copy the link'); }); }; menuOff(); if (navigator.share) navigator.share({ title:'GoWelMart KPI GPS Camera', url:u }).catch(function(x){ if (!x || x.name!=='AbortError') cp(); }); else cp(); }
     if (m==='i'){ menuOff(); var go = function(){ window.GWInstall({ ev:function(){ return window.insE; }, take:function(){ var q = window.insE; window.insE = null; return q; }, name:'GoWelMart KPI GPS Camera', icon:'icon-192.png', link:myLink() }); }; if (window.GWInstall){ go(); return; } var s = document.createElement('script'); s.src = 'install.js'; s.onload = go; s.onerror = function(){ toast('No internet. Try again.'); }; document.head.appendChild(s); } };
   $('mn').addEventListener('input', function(e){ if (e.target.id!=='mi') return; M.t = e.target.value.trim(); mSave(); mDraw(); });
