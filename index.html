@@ -330,17 +330,20 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function font(z, b, u){ return (b ? '700 ' : '400 ')+Math.round(z*u)+'px system-ui, Roboto, Arial, sans-serif'; }
   // the panel for a picture W x H, drawn at its lower edge; when = date and time as written. Returns its place. Everything is measured in u, so it looks the same on every size. x.msg = what is still missing (only in the preview)
   function panel(q, x, W, H, when, room){
-    var g = x.g, d = new Date(x.ms), u = Math.min(W, H*1.1)/1200, m = 26*u, p = 28*u, cw = Math.min((room||W)-2*m, 1240*u), mz = x.map ? 300*u : 0, wide = cw-2*p-(mz && mz+26*u), T = [], h = 0;
+    var g = x.g, d = new Date(x.ms), u = Math.min(W, H*1.1)/1200, m = 26*u, p = 26*u, all = Math.min((room||W)-2*m, 1240*u), T, h, mz = x.map ? 330*u : 0, gap0 = 14*u, wide, cw, cr = x.map ? CREDITM : x.ad && !x.shop ? CREDIT : '';
     var put1 = function(t, z, col, b, gap){ q.font = font(z, b, u); var l = ''; String(t).split(' ').forEach(function(w){ var n = l ? l+' '+w : w; if (l && q.measureText(n).width > wide){ T.push([l, z, col, b, gap]); gap = 6; l = w; } else l = n; }); T.push([l, z, col, b, gap]); };
-    var lg = LOGO.complete && LOGO.naturalWidth ? 50*u : 0; put1('GoWelMart GPS Camera', 34, '#5eead4', 1, 6); q.font = font(52, 1, u); put1(when, q.measureText(when).width > wide ? 46 : 52, '#ffffff', 1, 16); put1(wd(d)+', GMT '+off(d), 27, '#dbe3ee', 0, 6); if (x.ad) put1(x.ad, 33, '#ffffff', 1, 14); if (x.ad && x.nr) put1(x.nr, 28, '#eef2f7', 0, 6); if (x.msg) put1(x.msg, 32, x.bad ? '#fcd34d' : '#eef2f7', 0, 12);
-    if (g) put1('Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)', 28, '#dbe3ee', 0, 12); else if (!x.msg) put1('No location', 33, '#fcd34d', 1, 14);
-    T.forEach(function(l){ h += (l[1]*1.12+l[4])*u; }); h = Math.max(h, mz);
-    // the free plan asks for this line; it is left out where nothing of theirs is used
-    var cr = x.map ? CREDITM : x.ad && !x.shop ? CREDIT : '', ch = cr ? 22*u : 0; h += 2*p+(cr ? ch-2*u : 0); var X = m, Y = H-m-h, y = Y+p;
-    q.save(); q.textBaseline = 'top'; q.textAlign = 'left'; q.beginPath(); if (q.roundRect) q.roundRect(X, Y, cw, h, 26*u); else q.rect(X, Y, cw, h); q.fillStyle = 'rgba(8,20,30,.68)'; q.fill(); q.save(); q.clip(); q.fillStyle = '#14b8a6'; q.fillRect(X, Y, 9*u, h); q.restore(); q.shadowColor = 'rgba(0,0,0,.75)'; q.shadowBlur = 5*u; q.shadowOffsetY = 1.5*u;
-    T.forEach(function(l, i){ y += l[4]*u; q.font = font(l[1], l[3], u); q.fillStyle = l[2]; if (!i && lg){ q.save(); q.beginPath(); q.arc(X+p+lg/2, y+17*u, lg/2, 0, 7); q.clip(); q.drawImage(LOGO, X+p, y+17*u-lg/2, lg, lg); q.restore(); } q.fillText(l[0], X+p+(!i && lg ? lg+14*u : 0), y); y += l[1]*1.12*u; });
-    if (cr){ q.font = font(17, 0, u); q.fillStyle = 'rgba(219,227,238,.75)'; q.fillText(cr, X+p, Y+h-p-12*u); } q.shadowColor = 'transparent'; q.shadowBlur = q.shadowOffsetY = 0;
-    if (x.map && x.map.e && g) mapDraw(q, x.map, g, X+cw-p-mz, Y+p+Math.max(0, (h-2*p-ch-mz)/2), mz); q.restore(); return { x:X, y:Y, w:cw, h:h };
+    var words = function(){
+      cw = all-(mz && mz+gap0); wide = cw-2*p; T = []; h = 0; q.font = font(52, 1, u); put1(when, q.measureText(when).width > wide ? 46 : 52, '#ffffff', 1, 0); if (x.ad) put1(x.ad, 33, '#ffffff', 1, 12); if (x.ad && x.nr) put1(x.nr, 28, '#eef2f7', 0, 6); if (x.msg) put1(x.msg, 32, x.bad ? '#fcd34d' : '#eef2f7', 0, 12);
+      if (g) put1('Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)', 28, '#dbe3ee', 0, 12); else if (!x.msg) put1('No location', 33, '#fcd34d', 1, 14); put1(wd(d)+', GMT '+off(d), 27, '#dbe3ee', 0, 8);
+      // the free plan asks for the last line; it is left out where nothing of theirs is used
+      if (cr) put1(cr, 17, 'rgba(219,227,238,.75)', 0, 10); T.forEach(function(l){ h += (l[1]*1.12+l[4])*u; }); h += 2*p; };
+    // the map is a square as high as the text beside it
+    words(); if (mz){ mz = Math.max(300*u, Math.min(400*u, h)); words(); h = Math.max(h, mz); } var X = m+(mz && mz+gap0), Y = H-m-h, y = Y+p, box = function(x, y, w, h, r){ q.beginPath(); if (q.roundRect) q.roundRect(x, y, w, h, r); else q.rect(x, y, w, h); }, th = 58*u, lg = LOGO.complete && LOGO.naturalWidth ? 42*u : 0, tx = 'GoWelMart GPS Camera', tw;
+    q.save(); q.textBaseline = 'top'; q.textAlign = 'left'; q.fillStyle = 'rgba(8,20,30,.68)'; box(X, Y, cw, h, [22*u, 0, 22*u, 22*u]); q.fill();
+    // our name tag stands on the panel's right corner
+    q.font = font(29, 1, u); tw = q.measureText(tx).width+36*u+(lg && lg+12*u); q.fillStyle = 'rgba(13,110,102,.92)'; box(X+cw-tw, Y-th, tw, th, [18*u, 18*u, 0, 0]); q.fill(); if (lg){ q.save(); q.beginPath(); q.arc(X+cw-tw+18*u+lg/2, Y-th/2, lg/2, 0, 7); q.clip(); q.drawImage(LOGO, X+cw-tw+18*u, Y-th/2-lg/2, lg, lg); q.restore(); } q.fillStyle = '#ffffff'; q.fillText(tx, X+cw-tw+18*u+(lg && lg+12*u), Y-th/2-14*u);
+    q.shadowColor = 'rgba(0,0,0,.75)'; q.shadowBlur = 5*u; q.shadowOffsetY = 1.5*u; T.forEach(function(l){ y += l[4]*u; q.font = font(l[1], l[3], u); q.fillStyle = l[2]; q.fillText(l[0], X+p, y); y += l[1]*1.12*u; });
+    q.shadowColor = 'transparent'; q.shadowBlur = q.shadowOffsetY = 0; if (x.map && x.map.e && g) mapDraw(q, x.map, g, m, H-m-mz, mz); q.restore(); return { x:m, y:Y-th, w:all, h:h+th };
   }
   // the same panel over the moving picture, in the same place; where the buttons lie over the picture it stands above them
   function pnl(){
