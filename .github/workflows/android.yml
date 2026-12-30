@@ -19,15 +19,19 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }
-      - run: gradle -p android :app:assembleDebug :app:assembleRelease :app:lintRelease --no-daemon --console=plain
+      - run: |
+          G="gradle -p android --console=plain"
+          $G :app:assembleRelease :app:lintRelease :app:assembleDebug
+          O=android/app/build/outputs/apk; mkdir -p "$O/newer"
+          mv $O/debug/app-debug.apk $O/newer/old.apk; $G :app:assembleDebug -PtestCode=2; mv $O/debug/app-debug.apk $O/newer/app-newer.apk; mv $O/newer/old.apk $O/debug/app-debug.apk
       - run: ls -l android/app/build/outputs/apk/*/ && sha256sum android/app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: 'android/app/build/outputs/apk/*/*.apk' }
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy: { fail-fast: false, matrix: { api: [34, 36] } }
+    timeout-minutes: 16
+    strategy: { fail-fast: false, matrix: { include: [{ api: 34, test: camera }, { api: 36, test: camera }, { api: 30, test: update }, { api: 34, test: update }, { api: 36, test: update }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -47,10 +51,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
+          script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots ${{ matrix.test == 'update' && 'apk/newer/app-newer.apk' || '' }} 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'shots-${{ matrix.api }}', path: shots }
+        with: { name: 'shots-${{ matrix.test }}-${{ matrix.api }}', path: shots }
   # the unsigned APK and the screenshots, as a draft release: only the owners of the repository see drafts
   hand-over:
     needs: [build, phone]

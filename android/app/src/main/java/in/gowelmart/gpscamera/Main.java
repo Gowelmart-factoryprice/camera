@@ -22,10 +22,8 @@ import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
@@ -38,10 +36,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -81,6 +76,7 @@ public class Main extends Activity {
     private boolean failed;
     private long touched = -99999, settingsAt = -99999;
     private int files;
+    private Update update;
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
 
     @Override
@@ -96,6 +92,7 @@ public class Main extends Activity {
             return WindowInsets.CONSUMED;
         });
         disk.execute(this::clean);
+        update = new Update(this, root);
         if (!make()) return;
         // both questions once at the start, before the page asks for them at the same moment
         need(join(PLACE, Manifest.permission.CAMERA), ok -> { if (web != null) web.loadUrl(HOME); });
@@ -471,31 +468,8 @@ public class Main extends Activity {
 
     private void note(String head, String text, String press, Runnable go) {
         unnote();
-        int p = Math.round(24 * getResources().getDisplayMetrics().density);
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setPadding(p, p, p, p);
-        l.setBackgroundColor(getColor(R.color.bg));
-        l.setClickable(true);
-        TextView h = new TextView(this), t = new TextView(this);
-        h.setText(head);
-        h.setTextSize(20);
-        h.setTextColor(Color.WHITE);
-        h.setGravity(Gravity.CENTER);
-        t.setText(text);
-        t.setTextSize(16);
-        t.setTextColor(0xffb6c2d4);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(0, p / 2, 0, p);
-        Button b = new Button(this);
-        b.setText(press);
-        b.setAllCaps(false);
-        b.setOnClickListener(v -> go.run());
-        l.addView(h);
-        l.addView(t);
-        l.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(note = l, new FrameLayout.LayoutParams(-1, -1));
+        Page p = new Page(this, head, text, press, go);
+        root.addView(note = p.view, update == null || !update.showing() ? -1 : root.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void unnote() { if (note != null) root.removeView(note); note = null; }
@@ -514,13 +488,13 @@ public class Main extends Activity {
     @Override
     public void onBackPressed() {
         if (full != null) { if (fullEnd != null) fullEnd.onCustomViewHidden(); return; }
-        if (web != null && note == null && web.canGoBack()) web.goBack();
+        if (web != null && note == null && !update.showing() && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
     }
 
     // the page itself stops camera and GPS when it is hidden
     @Override
-    protected void onStart() { super.onStart(); if (web != null) web.onResume(); }
+    protected void onStart() { super.onStart(); if (web != null) web.onResume(); update.look(); }
 
     @Override
     protected void onStop() { if (web != null) web.onPause(); super.onStop(); }
@@ -529,6 +503,7 @@ public class Main extends Activity {
     protected void onDestroy() {
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
         disk.shutdown();
+        update.close();
         super.onDestroy();
     }
 }

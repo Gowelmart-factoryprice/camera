@@ -6,15 +6,15 @@ android {
         applicationId 'in.gowelmart.gpscamera'   // never change: phones would see another app
         minSdk 24
         targetSdk 35
-        versionCode 1                             // +1 for every new file, else phones refuse it
+        versionCode((findProperty('testCode') ?: '1') as int)                             // +1 for every new file, else phones refuse it
         versionName '1.0'
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes {
         // the tested build is made the same way as the real one, only with remote debugging and a throwaway key
-        debug { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
-        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+        debug { buildConfigField 'String', 'UPDATES', '"http://10.0.2.2:8000/"';  minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+        release { buildConfigField 'String', 'UPDATES', '"https://gowelmart-factoryprice.github.io/camera/app/"';  minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
     }
     lint { abortOnError true; checkReleaseBuilds true }
 }

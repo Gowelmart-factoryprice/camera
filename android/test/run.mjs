@@ -1,7 +1,7 @@
-// Drives the debug build on an emulator, against the live page. Usage: node run.mjs <app.apk> <folder for screenshots>
+// Drives the debug build on an emulator, against the live page. Usage: node run.mjs <app.apk> <folder for screenshots> [newer.apk: tests the update instead]
 import { execFileSync as X } from 'node:child_process';
 import fs from 'node:fs';
-const [apk, dir] = process.argv.slice(2), PK = 'in.gowelmart.gpscamera', res = [];
+const [apk, dir, newer] = process.argv.slice(2), PK = 'in.gowelmart.gpscamera', res = [];
 fs.mkdirSync(dir, { recursive: true });
 const adb = (...a) => X('adb', a, { maxBuffer: 1e9 }), sh = c => adb('shell', c).toString(), nap = s => new Promise(r => setTimeout(r, s * 1000));
 const shot = n => fs.writeFileSync(`${dir}/${n}.png`, adb('exec-out', 'screencap', '-p'));
@@ -77,4 +77,21 @@ async function main() {
   // no internet
   sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PK}`); await nap(2); sh(`am start -n ${PK}/.Main`); await nap(10); shot('15-no-internet'); await page(); ok('opens without internet', await until(`document.getElementById('v').videoWidth>0`)); sh('cmd connectivity airplane-mode disable');
 }
-main().catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
+const code = () => +(sh(`dumpsys package ${PK}`).match(/versionCode=(\d+)/) || [])[1], sees = async (re, s = 20) => { for (; s-- > 0;) { if (re.test(ui())) return true; await nap(1); } return false; };
+async function update() {
+  const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(newer, `${www}/app.apk`);
+  const sum = X('sha256sum', [newer]).toString().slice(0, 64), put = o => fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 2, min: 2, name: '1.1', apk: 'app.apk', sha256: sum, ...o }));
+  const http = await import('node:http'); const srv = http.createServer((q, a) => { try { const b = fs.readFileSync(www + '/' + q.url.split('?')[0].replace(/[^a-z.]/g, '')); console.log('  site:', q.url.split('?')[0]); a.writeHead(200, { 'Content-Length': b.length }); a.end(b); } catch { a.writeHead(404); a.end(); } }).listen(8000);
+  const open = async () => { sh(`am force-stop ${PK}`); sh(`am start -n ${PK}/.Main`); await nap(4); };
+  adb('install', '-r', apk); for (const p of ['CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) sh(`pm grant ${PK} android.permission.${p}`);
+  await open(); await nap(6); ok('no version file on the site: camera works', !/Update needed|New version/.test(ui())); await page();
+  await js(`localStorage.setItem('test-kept','yes')`); await until(`!document.getElementById('sh').disabled`); await tap('#sh'); await until(`!document.getElementById('sr').disabled&&!document.getElementById('vw').hidden`, 45); await nap(3);
+  put({ min: 1 }); await open(); ok('small update is only offered', await sees(/New version/) && /Later/.test(ui())); shot('20-offered'); await press(/^Later$/); await nap(1); ok('Later goes on to the camera', !/New version/.test(ui())); await open(); await nap(4); ok('not asked again the same day', !/New version/.test(ui()));
+  put({ sha256: '0'.repeat(64) }); await open(); ok('needed update covers the camera', await sees(/Update needed/) && !/Later/.test(ui())); shot('21-needed'); sh('input keyevent BACK'); await nap(2); sh(`am start -n ${PK}/.Main`); await nap(2); ok('back does not get past it', /Update needed/.test(ui()));
+  await press(/^Update now$/); ok('asks for the switch', await sees(/One switch first/)); shot('22-switch'); await press(/^Open the switch$/); await nap(3); shot('23-setting'); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK');
+  ok('wrong file is refused', await sees(/The update did not work/)); shot('24-refused'); await press(/^Use the camera for now$/); await nap(1); ok('then the camera can be used', !/did not work/.test(ui()) && code() === 1);
+  put({}); await open(); await sees(/Update needed/); await press(/^Update now$/); await nap(4); shot('25-installing'); const q = await press(/^(Update|Install)$/i, 6); console.log('Android asked:', q || 'nothing'); for (let i = 0; i < 20 && code() !== 2; i++) await nap(1); await nap(2); shot('26-after');
+  ok('updated to version 2', code() === 2, 'version ' + code()); await open(); await nap(5); ok('no question any more', !/Update needed|New version/.test(ui())); await page(); ok('settings kept', await js(`localStorage.getItem('test-kept')==='yes'`)); await tap('#th'); await nap(2); shot('27-kept'); ok('photo kept', await js(`!document.getElementById('vw').hidden && document.querySelectorAll('#row button').length===1`));
+  srv.close();
+}
+(newer ? update() : main()).catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
