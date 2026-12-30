@@ -22,9 +22,11 @@ jobs:
         with: { gradle-version: 8.14.3 }
       - run: |
           G="gradle -p android --console=plain"; O=android/app/build/outputs/apk; mkdir -p apk
-          $G assembleRelease lintCameraRelease lintPurchaseRelease lintWarehouseRelease assembleDebug
+          # what is wrong is put on the run's page, too
+          run() { $G "$@" > log.txt 2>&1 && tail -3 log.txt || { cat log.txt; { grep -A3 -E 'error:|Error:|ERROR' log.txt | head -40; grep -A8 'What went wrong' log.txt; } | cut -c1-300 | sed 's/^/::error::/'; exit 1; }; }
+          run assembleRelease lintCameraRelease lintPurchaseRelease lintWarehouseRelease assembleDebug
           for f in camera purchase warehouse; do cp $O/$f/release/app-$f-release-unsigned.apk apk/$f-unsigned.apk; cp $O/$f/debug/app-$f-debug.apk apk/$f-test.apk; done
-          $G assembleDebug -PtestCode=2
+          run assembleDebug -PtestCode=2
           for f in camera purchase warehouse; do cp $O/$f/debug/app-$f-debug.apk apk/$f-test-newer.apk; done; ls -l apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: apk }
