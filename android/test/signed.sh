@@ -15,4 +15,6 @@ bad=0
 one app/GoWelMart-GPS-Camera.apk in.gowelmart.gpscamera 'Take photo' || bad=1
 one purchase/GoWelMart-Purchase.apk in.gowelmart.purchase 'Open your link once' || bad=1
 one warehouse/GoWelMart-Warehouse.apk in.gowelmart.warehouse 'Open your link once' || bad=1
+# only once the install pages are live
+if curl -fso /dev/null https://gowelmart-factoryprice.github.io/camera/warehouse/; then for a in purchase warehouse; do node android/test/connect.mjs $a || bad=1; adb exec-out screencap -p > signed/connect-$a.png; done; fi
 adb logcat -d -t 4000 > signed/log.txt; echo "result $bad"; exit $bad
