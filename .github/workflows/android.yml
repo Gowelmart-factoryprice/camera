@@ -34,7 +34,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 14
-    strategy: { fail-fast: false, matrix: { include: [{ api: 36, test: purchase }, { api: 34, test: warehouse }, { api: 30, test: purchase }, { api: 36, test: camera }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ api: 36, test: purchase-link }, { api: 36, test: purchase-photo }, { api: 36, test: warehouse-update }, { api: 34, test: warehouse-link }, { api: 34, test: warehouse-photo }, { api: 34, test: purchase-update }, { api: 30, test: purchase-link }, { api: 36, test: camera }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

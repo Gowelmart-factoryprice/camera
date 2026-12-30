@@ -40,15 +40,20 @@ function sheet(p) {
 async function team() {
   const scheme = 'gowelmart-' + PK.split('.').pop(), start = async () => { sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(3); }, view = async l => { sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${scheme}://link/${l}' ${PK}`); await nap(3); };
   const list = () => until(`/MR901/.test(document.body.innerText)`, 25), again = async () => { await page(); await js('location.reload(),1').catch(() => 0); await nap(3); return list(); };
-  adb('logcat', '-G', '16M'); adb('install', '-r', apk); await start(); ok('first start asks for the link', await sees(/Open your link once/)); shot('40-first');
-  if (/One update is needed/.test(ui())) { shot('40-old'); console.log('old WebView: message shown'); return; }
-  await press(/^Paste the link$/); await nap(2); ok('without a copied link nothing happens', /Open your link once/.test(ui()));
+  adb('logcat', '-G', '16M'); adb('install', '-r', apk); await start(); const first = await sees(/Open your link once|One update is needed/); shot('40-first');
+  if (/One update is needed/.test(ui())) { ok('phone with an old WebView is told to update it', /Open Play Store/.test(ui())); return; }
+  ok('first start asks for the link', first);
+  const part = process.env.PART || 'link photo update';
+  if (part.includes('link')) { await press(/^Paste the link$/); await nap(2); ok('without a copied link nothing happens', /Open your link once/.test(ui())); }
   await view(LINK); ok('link from the download page: asks no more', !/Open your link once/.test(ui())); ok('the list is there', await again()); shot('41-list');
+  if (part.includes('link')) {
   ok('page knows the app', await js(`navigator.standalone===true&&document.getElementById('ins').hidden`)); console.log('light / dark:', await js(`document.documentElement.dataset.theme`));
   sh(`am force-stop ${PK}`); await start(); ok('still signed in after closing', await again());
   await view(LINK2); ok('another link asks first', /Change to another link/.test(ui())); shot('42-other-link'); await press(/^Keep the old one$/); ok('keeps the old one', await again());
   await js(`navigator.clipboard.writeText('Your link: https://gowelmart-factoryprice.github.io/x/qc/#${LINK}')`); await nap(1); sh(`am start -a in.gowelmart.CHANGE_LINK -n ${ACT}`); await nap(2); ok('Change the link', /Change the link/.test(ui())); await press(/^Paste the link$/); await nap(3); ok('pasted link works', !/Paste the link/.test(ui()) && await again());
   refuse = 'bad link'; await js('location.reload(),1'); ok('a stopped link is told', await sees(/This link has stopped/)); shot('43-stopped'); refuse = ''; await press(/^Back$/); ok('and goes on when it works again', await again());
+  }
+  if (part.includes('photo')) {
   // photos
   adb('emu', 'geo', 'fix', '80.2501', '13.0601'); await tap('#hp'); await nap(2); shot('44-photo-screen'); await tap('#hcl'); await nap(3); console.log('asked:', await press(/^(While using the app|Only this time)$/i, 4)); await nap(6); shot('45-location'); adb('emu', 'geo', 'fix', '80.2501', '13.0601');
   const got = () => js(`document.querySelectorAll('#hpic img,.sec img').length`);
@@ -62,17 +67,20 @@ async function team() {
   // csv
   await js(`(function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeffa,b'],{type:'text/csv'}));a.download='QC MR901 ${day}.csv';document.body.appendChild(a);a.click();a.remove()})()`); await nap(3); ok('CSV is in Downloads', /QC MR901.*\.csv/.test(sh('ls /sdcard/Download/')), sh('ls /sdcard/Download/').replace(/\n/g, ' | '));
   // Signal
-  if (process.env.SIGNAL) { adb('install', process.env.SIGNAL); await js(`navigator.share({files:[new File([window.TP],'a.jpg',{type:'image/jpeg'})],text:'TEST'}),1`); await nap(7); ok('share goes straight to Signal', /thoughtcrime/.test(top()), top()); sh('am force-stop org.thoughtcrime.securesms'); }
+  if (process.env.SIGNAL) { adb('install', process.env.SIGNAL); sh('monkey -p org.thoughtcrime.securesms -c android.intent.category.LAUNCHER 1'); await nap(10); sh(`am start -n ${ACT}`); await nap(3); await js(`navigator.share({files:[new File([window.TP],'a.jpg',{type:'image/jpeg'})],text:'TEST'}),1`); await nap(7); ok('share goes straight to Signal', /thoughtcrime/.test(top()), top()); sh('am force-stop org.thoughtcrime.securesms'); }
   sh(`am force-stop ${PK}`);
   sh(`am start -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/${mid} --grant-read-uri-permission ${ACT}`); await nap(6); await page(); ok('a shared photo opens the photo screen', await until(`!document.getElementById('ed').hidden&&document.querySelectorAll('.sec img').length===1`, 40)); shot('49-shared');
   sh('input keyevent BACK'); await nap(2); shot('50-back'); 
   // Android closes the app while the phone's camera is open (small old phones)
   sh('settings put global always_finish_activities 1'); sh(`am force-stop ${PK}`); await start(); await again(); await tap('#hp'); await nap(3); await tap('#hcl'); await nap(6); if (top().includes(PK)){ await tap('#hcl'); await nap(6); } await take(); await nap(5); await page().catch(e => console.log(String(e))); ok('photo is kept when Android had closed the app', await until(`!document.getElementById('ed').hidden&&document.querySelectorAll('.sec img').length>0`, 40)); shot('51-kept'); sh('settings put global always_finish_activities 0');
+  }
+  if (part.includes('link')) {
   // the other team's link
   sh(`am force-stop ${PK}`); await start(); await page(); side = TEAM === 'p' ? 'q' : 'p'; await js('location.reload(),1'); ok('link of the other team is refused', await sees(/Link of the other team/)); shot('52-other-team'); side = TEAM; await view(LINK); ok('right link again', await again());
   await js(`setTimeout(function(){location.href='https://example.com/'},50),1`); await nap(4); ok('other sites open outside', !top().includes(PK), top());
+  }
   // the update keeps the link
-  if (process.env.NEWER) {
+  if (process.env.NEWER && part.includes('update')) {
     const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(process.env.NEWER, `${www}/app.apk`); fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 2, min: 2, name: '1.1', apk: 'app.apk', sha256: X('sha256sum', [process.env.NEWER]).toString().slice(0, 64) }));
     const http = await import('node:http'), srv = http.createServer((q, a) => { try { const b = fs.readFileSync(www + '/' + q.url.split('?')[0].replace(/[^a-z.]/g, '')); a.writeHead(200, { 'Content-Length': b.length }); a.end(b); } catch { a.writeHead(404); a.end(); } }).listen(8000);
     sh(`am force-stop ${PK}`); await start(); ok('update is asked for', await sees(/Update needed/)); shot('53-update'); await press(/^Update now$/); if (await sees(/One switch first/, 6)) { await press(/^Open the switch$/); await nap(3); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK'); await nap(2); if (/Update now/.test(ui())) await press(/^Update now$/); }
