@@ -27,12 +27,14 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy: { fail-fast: false, matrix: { api: [34, 36] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: apk, path: apk }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - run: sudo apt-get install -y ffmpeg >/dev/null 2>&1
       - name: Get Signal
         run: |
           U=$(curl -fsS https://updates.signal.org/android/latest.json | jq -r .url) && curl -fsSL "$U" -o signal.apk && ls -l signal.apk || true
@@ -40,17 +42,15 @@ jobs:
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
           script: mkdir -p shots && node android/test/run.mjs apk/debug/app-debug.apk shots 2>&1 | tee shots/out.txt; grep -q ' passed$' shots/out.txt && ! grep -q '^FAIL' shots/out.txt
       - if: always()
-        run: sudo apt-get install -y ffmpeg >/dev/null 2>&1; (ffprobe -hide_banner shots/video.mp4; ls -l shots) 2>&1 | tee -a shots/out.txt
-      - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: shots, path: shots }
+        with: { name: 'shots-${{ matrix.api }}', path: shots }
   # the unsigned APK and the screenshots, as a draft release: only the owners of the repository see drafts
   hand-over:
     needs: [build, phone]

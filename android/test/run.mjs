@@ -47,9 +47,17 @@ async function main() {
   sh('input keyevent BACK'); await nap(1); ok('back closes the menu', await js(`document.getElementById('mn').hidden`));
   // video
   await tap('#md [data-v="1"]'); await nap(3); console.log('asked:', await press(/^(While using the app|Allow only while using the app)$/i)); await nap(4);
-  await until(`!document.getElementById('sh').disabled`); await tap('#sh'); await nap(8); shot('06-recording'); console.log(await js(`document.getElementById('rt').textContent`)); await tap('#sh');
-  ok('video made', await until(`!document.getElementById('vw').hidden && !document.getElementById('sr').disabled`, 90), await js(`document.getElementById('say').textContent+' / kinds refused: '+localStorage.getItem('gwcam_novid')`)); await nap(5); shot('07-video');
-  F = saved().filter(f => /mp4$|webm$/.test(f)); ok('video saved in Downloads', F.length, F.join(' ')); if (F[0]) adb('pull', '/sdcard/Download/' + F[0], `${dir}/video.mp4`);
+  await js(`(function(){var M=window.MediaRecorder,L=window.GWLOG=[];window.MediaRecorder=function(s,o){var m=new M(s,o);L.push(o.mimeType);['start','stop','error'].forEach(function(k){m.addEventListener(k,function(e){L.push(k+(e.error?' '+e.error.name+' '+e.error.message:''))})});return m};MediaRecorder.isTypeSupported=function(k){return M.isTypeSupported(k)}})()`);
+  let streams = '';
+  // the emulator's H.264 encoder can fail although the browser offers it: then once more with the next kind
+  for (let i = 0; i < 2 && !/Video:/.test(streams); i++) {
+    if (i) { await js(`localStorage.setItem('gwcam_novid','video/mp4;codecs=avc1,mp4a.40.2|video/mp4;codecs=avc1.42E01F,mp4a.40.2|video/mp4;codecs=avc1.42E01F,opus|video/webm;codecs=h264,opus|video/mp4')`); sh('input keyevent BACK'); await nap(3); }
+    const had = saved(); await until(`!document.getElementById('sh').disabled`); await tap('#sh'); await nap(7); shot('06-recording' + i); const t = await js(`document.getElementById('rt').textContent`); if (await js(`document.getElementById('vw').hidden`)) await tap('#sh');
+    await until(`!document.getElementById('vw').hidden && !document.getElementById('sr').disabled`, 90); await nap(5); shot('07-video' + i);
+    F = saved().filter(f => /mp4$|webm$/.test(f) && !had.includes(f)); if (F[0]) { adb('pull', '/sdcard/Download/' + F[0], `${dir}/video${i}.mp4`); try { streams = X('sh', ['-c', `ffprobe -hide_banner ${dir}/video${i}.mp4 2>&1`]).toString().split('\n').filter(l => /Stream|Duration/.test(l)).join(' '); } catch (e) { streams = String(e.stdout); } }
+    console.log('video', i, t, F.join(' '), streams, await js(`JSON.stringify(window.GWLOG)`), await js(`document.getElementById('say').textContent`));
+  }
+  ok('video with picture saved in Downloads', /Video:/.test(streams)); ok('video has sound', /Audio:/.test(streams));
   sh('input keyevent BACK'); await nap(1); await tap('#md [data-v="0"]'); await nap(4);
   // phone's own camera: only the hand-over
   await tap('#mb'); await nap(1); await tap('#mn input[data-own]'); await nap(6); shot('08-own-camera'); ok('phone\'s own camera opens', /camera/i.test(top().replace(PK, '')), top());
@@ -58,15 +66,15 @@ async function main() {
   ok('own-camera photo comes back', await js(`!document.getElementById('vw').hidden`), top());
   for (let i = 0; i < 3 && (!top().includes(PK) || !(await js(`document.getElementById('vw').hidden && document.getElementById('mn').hidden`).catch(() => false))); i++) { sh('input keyevent BACK'); await nap(1); }
   // location off
-  sh('settings put secure location_mode 0'); sh('input keyevent HOME'); await nap(2); sh(`am start -n ${PK}/.Main`); ok('card when location is off', await until(`!document.getElementById('lc').hidden`, 45)); shot('11-location-off');
-  await tap('#lc .go').catch(e => console.log(String(e))); await nap(3); shot('12-location-switch'); ok('its button opens the switch', /settings/i.test(top()), top()); sh('settings put secure location_mode 3'); sh('input keyevent BACK'); await nap(3);
+  sh('cmd location set-location-enabled false'); sh('input keyevent HOME'); await nap(2); sh(`am start -n ${PK}/.Main`); ok('card when location is off', await until(`!document.getElementById('lc').hidden`, 45)); shot('11-location-off');
+  await tap('#lc .go').catch(e => console.log(String(e))); await nap(3); shot('12-location-switch'); ok('its button opens the switch', /settings/i.test(top()), top()); sh('cmd location set-location-enabled true'); sh('input keyevent BACK'); await nap(3);
   // other addresses leave the app
   await js(`setTimeout(function(){location.href='https://example.com/'},50),1`); await nap(4); ok('other sites open outside', !top().includes(PK) || /camera\//.test(await js('location.href')), top()); sh(`am start -n ${PK}/.Main`); await nap(3); ok('camera page still there', /\/camera\//.test(await js('location.href')));
   // real Signal
-  if (process.env.SIGNAL) { adb('install', process.env.SIGNAL); await tap('#th'); await nap(2); await tap('#sr'); await nap(6); shot('13-signal'); ok('one photo goes straight to Signal', /thoughtcrime/.test(top()), top());
+  if (process.env.SIGNAL) { adb('install', process.env.SIGNAL); sh('monkey -p org.thoughtcrime.securesms -c android.intent.category.LAUNCHER 1'); await nap(10); sh(`am start -n ${PK}/.Main`); await nap(3); await tap('#th'); await nap(2); await tap('#sr'); await nap(6); shot('13-signal'); ok('one photo goes straight to Signal', /thoughtcrime/.test(top()), top());
     sh('am force-stop org.thoughtcrime.securesms'); sh(`am start -n ${PK}/.Main`); await nap(2); await tap('#se'); await nap(1); await js(`(function(){var b=document.querySelectorAll('#row button');for(var i=0;i<b.length;i++)if(!/on/.test(b[i].className))b[i].click()})()`); await nap(1); await tap('#sr'); await nap(6); shot('14-signal-several'); ok('several go straight to Signal', /thoughtcrime/.test(top()), top());
     sh('am force-stop org.thoughtcrime.securesms'); }
   // no internet
   sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PK}`); await nap(2); sh(`am start -n ${PK}/.Main`); await nap(10); shot('15-no-internet'); await page(); ok('opens without internet', await until(`document.getElementById('v').videoWidth>0`)); sh('cmd connectivity airplane-mode disable');
 }
-main().catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, adb('logcat', '-d', '-t', '3000')); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
+main().catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
