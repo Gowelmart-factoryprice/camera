@@ -1,6 +1,6 @@
 // Only for the camera app (this folder): lets it open without internet. Always asks the website first, so a new version is never missed; the kept copy is used only without an answer.
 // No photo, position or key is ever stored here.
-var BOX = 'gwcam-2', FILES = ['./', 'install.js', 'app.webmanifest', 'logo-192.png'];
+var BOX = 'gwcam-3', FILES = ['./', 'install.js', 'mux.js', 'app.webmanifest', 'logo-192.png'];
 self.addEventListener('install', function(e){ self.skipWaiting(); e.waitUntil(caches.open(BOX).then(function(c){ return c.addAll(FILES); })); });
 self.addEventListener('activate', function(e){ e.waitUntil(caches.keys().then(function(K){ return Promise.all(K.map(function(k){ return /^gwcam-/.test(k) && k!==BOX ? caches.delete(k) : 0; })); }).then(function(){ return self.clients.claim(); })); });
 self.addEventListener('fetch', function(e){

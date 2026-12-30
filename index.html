@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<!-- GoWelMart KPI GPS Camera: our own GPS camera. The phone's camera takes the picture; the time, the GPS position and the address (Geoapify) go in a strip below it. Photos stay on the phone.
+<!-- GoWelMart KPI GPS Camera: our own GPS camera. The phone's camera takes the picture or a video of up to 3 minutes; the time, the GPS position and the address (Geoapify) go in a strip below it. Photos stay on the phone.
      Everyone with the plain link gets the address: the All in one Sheet's script keeps the Geoapify key and the saved shops (their exact address counts near them) and is only told the position. This file holds neither the key nor an address.
      A phone that has the purchase page (same website, so the same memory) knows the shops and the key itself, asked from the private Sheet every time the camera is opened; it also tells the script when they change. Older private links (#cam=, #geo=) still open the app. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,17 +18,19 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 .ic{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:none;padding:0}.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ic.on{background:var(--amb);color:#1f1300}
 #see{flex:1;min-height:0;position:relative;background:#000;overflow:hidden;touch-action:none}#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#v.me{transform:scaleX(-1)}
 #zm{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);min-width:52px;height:36px;border:0;border-radius:99px;background:rgba(11,18,32,.7);font-weight:700;font-size:14px}
+#rt{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:5px 14px;border-radius:99px;background:rgba(11,18,32,.78);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}#rt:before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%;background:#ef4444}
+#md{flex:none;display:flex;justify-content:center;gap:6px;height:38px}#md button{min-width:88px;height:36px;border:0;border-radius:99px;background:none;color:var(--mut);font-weight:700;font-size:15px}#md .on{background:var(--soft);color:var(--ink)}#md button:disabled{opacity:.35}
 #lc{position:absolute;left:8px;right:8px;bottom:8px;max-width:460px;margin:0 auto;max-height:calc(100% - 16px);overflow:auto;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}#lc b{font-size:16px}#lc p b{font-size:inherit}#lc p{margin:4px 0 0;font-size:14px;color:var(--mut)}#lc .lb{display:flex;gap:8px;align-items:center;margin-top:12px}#lc .lb .b{flex:1}#lc .lb .go{flex:1.8}geolocation{flex:1.4;height:48px;border-radius:12px;background:#14b8a6;color:#04201d;font-size:15px}
 #fx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#fx.go{animation:fx .3s}@keyframes fx{0%{opacity:.8}100%{opacity:0}}
 #no{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;background:var(--bg)}#no p{margin:0;max-width:340px;color:var(--mut)}#no b{font-size:18px}
 #inf{flex:none;height:142px;padding:10px 14px 0;overflow:hidden}#inf .t{font-size:18px;font-weight:700}#inf .a{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}#inf .p{font-size:12.5px;color:var(--mut);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.w{color:var(--amb)}
 #ctl{flex:none;display:flex;align-items:center;justify-content:space-around;height:104px}
-#sh{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--bg);padding:0}#sh:active{background:var(--brand)}#sh:disabled{opacity:.35}
+#sh{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--bg);padding:0}#sh:active{background:var(--brand)}#sh:disabled{opacity:.35}#sh.vd{background:#ef4444}#sh.rc{background:var(--bg);display:grid;place-items:center}#sh.rc:after{content:"";width:28px;height:28px;border-radius:7px;background:#ef4444}#th:disabled,#fp:disabled,#mb:disabled{opacity:.3}
 #th{width:54px;height:54px;border-radius:12px;border:2px solid var(--line);background:var(--soft) center/cover;padding:0}#th.wt{opacity:.5}
 .b{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-weight:700;text-align:center}.b.go{background:var(--brand);border-color:var(--brand);color:var(--on)}.b:disabled{opacity:.45;cursor:default}.b input{position:absolute;width:1px;height:1px;opacity:0}
-#pic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px;overflow:hidden}#pic img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}#pic.zo{display:block;overflow:auto;padding:0}#pic.zo img{max-width:none;max-height:none;width:250%;border-radius:0}
+#pic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px;overflow:hidden}#pic video{max-width:100%;max-height:100%;border-radius:6px;background:#000}#pic video[hidden],#pic img[hidden]{display:none}#pic img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}#pic.zo{display:block;overflow:auto;padding:0}#pic.zo img{max-width:none;max-height:none;width:250%;border-radius:0}
 #say{flex:none;padding:8px 14px 0;font-size:13.5px;color:var(--mut);height:50px;overflow:hidden}#say button{border:0;background:none;padding:0 4px;color:var(--brand);font-weight:700;min-height:30px}
-#row{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;height:78px;scrollbar-width:none}#row::-webkit-scrollbar{display:none}#row button{position:relative;flex:none;width:50px;height:62px;border:2px solid transparent;border-radius:9px;background:var(--soft) center bottom/cover;padding:0}#row .on{border-color:var(--brand)}#row .ck:after{content:"\2713";position:absolute;right:2px;top:2px;width:20px;height:20px;border-radius:50%;background:var(--brand);color:var(--on);font:700 13px/20px system-ui}
+#row{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;height:78px;scrollbar-width:none}#row::-webkit-scrollbar{display:none}#row button{position:relative;flex:none;width:50px;height:62px;border:2px solid transparent;border-radius:9px;background:var(--soft) center bottom/cover;padding:0}#row .on{border-color:var(--brand)}#row .vd:before{content:"\25B6";position:absolute;left:3px;bottom:2px;font-size:12px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}#row .ck:after{content:"\2713";position:absolute;right:2px;top:2px;width:20px;height:20px;border-radius:50%;background:var(--brand);color:var(--on);font:700 13px/20px system-ui}
 .act{flex:none;display:flex;gap:8px;padding:4px 12px 12px}.act .b{flex:1;padding:0 6px}.act .go{flex:1.9}
 #ms{flex:none;display:flex;align-items:center;gap:8px;height:44px;margin:4px 12px 0;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:left}#ms svg{flex:none;width:19px;height:19px;fill:none;stroke:var(--brand);stroke-width:2;stroke-linejoin:round}#ms span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}#ms .z{color:var(--mut);font-weight:400}
 #mi{display:block;width:100%;min-height:76px;margin:8px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;resize:none}#mi:focus{outline:2px solid var(--brand)}.pk{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.pk button{border:1px solid var(--line);background:var(--soft);border-radius:99px;min-height:40px;max-width:100%;padding:4px 14px;font-weight:600;font-size:14px;overflow-wrap:anywhere}.pk .on{background:var(--brand);border-color:var(--brand);color:var(--on)}.pk .k{background:none;color:var(--brand)}.nt{margin:0 0 12px;font-size:13px;color:var(--mut)}#mn .b{width:100%}
@@ -36,18 +38,19 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 #mn .r{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left}#mn .r span{flex:1;min-width:0;font-weight:600}#mn small{display:block;color:var(--mut);font-weight:400;font-size:13px}#mn input[type=checkbox]{flex:none;width:24px;height:24px;margin:0;accent-color:var(--brand)}
 #ts{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:20;width:max-content;max-width:88%;padding:10px 16px;border-radius:12px;background:#e6edf7;color:#0f172a;font-weight:600;font-size:14px;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}#ts.on{opacity:1}
 @media(max-height:640px) and (orientation:portrait){#inf{height:128px;padding-top:6px}#ctl{height:84px}#sh{width:66px;height:66px}}
-@media(orientation:landscape) and (max-height:560px){#cam{display:grid;grid-template:52px 1fr 104px/minmax(0,1fr) 270px}#cam .bar{grid-area:1/2}#see{grid-area:1/1/4/2}#inf{grid-area:2/2;height:auto}#inf .a{-webkit-line-clamp:5}#inf .p{white-space:normal}#ctl{grid-area:3/2}
+@media(orientation:landscape) and (max-height:560px){#cam{display:grid;grid-template:52px 1fr 38px 104px/minmax(0,1fr) 270px}#cam .bar{grid-area:1/2}#see{grid-area:1/1/5/2}#md{grid-area:3/2}#inf{grid-area:2/2;height:auto}#inf .a{-webkit-line-clamp:5}#inf .p{white-space:normal}#ctl{grid-area:4/2}
  #vw{display:grid;grid-template:52px 1fr auto auto auto/minmax(0,1fr) 300px}#vw .bar{grid-area:1/2}#pic{grid-area:1/1/6/2;padding:8px}#say{grid-area:2/2;height:auto}#ms{grid-area:3/2}#row{grid-area:4/2}.act{grid-area:5/2}}
 </style></head><body>
 <div class="scr" id="cam">
   <div class="bar"><b>GoWelMart KPI GPS Camera</b><button class="ic" id="fl" aria-label="Light" hidden><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg></button><button class="ic" id="mb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
-  <div id="see"><video id="v" autoplay playsinline muted></video><button id="zm" hidden>1x</button><div id="lc" role="alertdialog" aria-label="Location" hidden></div><div id="no" hidden></div><div id="fx"></div></div>
+  <div id="see"><video id="v" autoplay playsinline muted></video><button id="zm" hidden>1x</button><div id="rt" hidden></div><div id="lc" role="alertdialog" aria-label="Location" hidden></div><div id="no" hidden></div><div id="fx"></div></div>
   <div id="inf"><div class="t" id="i1"></div><div class="a" id="i2">Finding the location...</div><div class="p" id="i3"></div><div class="p" id="i4" style="font-size:11px;margin:0"></div></div>
+  <div id="md" role="group" aria-label="Photo or video"><button data-v="0" class="on" aria-pressed="true">Photo</button><button data-v="1" aria-pressed="false">Video</button></div>
   <div id="ctl"><button id="th" aria-label="Photos"></button><button id="sh" aria-label="Take photo" disabled></button><button class="ic" id="fp" aria-label="Other camera"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/></svg></button></div>
 </div>
 <div class="scr" id="vw" hidden>
   <div class="bar"><button class="ic" id="bk" aria-label="Back to the camera"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><b id="vt"></b><button class="ic" id="tn" aria-label="Turn the photo"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.200M20 3v5h-5"/></svg></button><button class="ic" id="de" aria-label="Delete"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></div>
-  <div id="pic"><img id="im" alt="Photo"></div><div id="say"></div><button id="ms"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span id="mt"></span></button><div id="row"></div>
+  <div id="pic"><img id="im" alt="Photo"><video id="vi" controls playsinline preload="metadata" hidden></video></div><div id="say"></div><button id="ms"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span id="mt"></span></button><div id="row"></div>
   <div class="act"><button class="b" id="se">Select</button><button class="b" id="sv">Save</button><button class="b go" id="sr">Send to Signal</button></div>
 </div>
 <div id="mn" hidden></div><div id="ts" role="status"></div>
@@ -202,13 +205,16 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   var st = null, tr = null, front = get('gwcam_front')==='1', z = 1, zc = null, torch = 0, tilt = 0, t0 = Date.now(), cn = 0;
   function camOn(){
     if (st) return; var my = ++cn, no = $('no'); if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ camNo({}); return; }
-    navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:front ? 'user' : 'environment', width:{ ideal:2560 }, height:{ ideal:1920 }, aspectRatio:{ ideal:4/3 } } }).then(function(s){
+    // a video asks for the microphone with the camera; without it the video has no sound
+    var pic = vid ? { facingMode:front ? 'user' : 'environment', width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30, max:30 } } : { facingMode:front ? 'user' : 'environment', width:{ ideal:2560 }, height:{ ideal:1920 }, aspectRatio:{ ideal:4/3 } };
+    var ask = function(snd){ return navigator.mediaDevices.getUserMedia({ audio:snd, video:pic }); };
+    (vid ? ask({ echoCancellation:false, noiseSuppression:true, autoGainControl:true }).catch(function(){ if (my!==cn) throw {}; return ask(false).then(function(s){ if (my===cn) toast('Video without sound: the microphone is not allowed.', 4500); return s; }); }) : ask(false)).then(function(s){
       if (my!==cn || document.hidden){ s.getTracks().forEach(function(t){ t.stop(); }); return; } st = s; tr = s.getVideoTracks()[0]; no.hidden = true; $('v').className = front ? 'me' : ''; $('v').srcObject = s; $('v').play().catch(function(){});
       var c = tr.getCapabilities ? tr.getCapabilities() : {}; torch = 0; $('fl').className = 'ic'; $('fl').hidden = !c.torch; z = 1; zc = c.zoom && c.zoom.max > 1 ? c.zoom : null; $('zm').hidden = !zc; $('zm').textContent = '1x';
       tr.addEventListener('ended', function(){ if (st===s){ camOff(); if (!document.hidden) camNo({}); } });
     }).catch(function(e){ if (my===cn) camNo(e||{}); });
   }
-  function camOff(){ cn++; if (st) st.getTracks().forEach(function(t){ t.stop(); }); st = tr = null; $('v').srcObject = null; $('sh').disabled = true; }
+  function camOff(){ cn++; recStop(); if (st) st.getTracks().forEach(function(t){ t.stop(); }); st = tr = null; $('v').srcObject = null; $('sh').disabled = true; }
   function camNo(e){ var d = e.name==='NotAllowedError', b = e.name==='NotReadableError', no = $('no'); $('sh').disabled = true; $('zm').hidden = true; no.hidden = false;
     no.innerHTML = '<b>'+(d ? 'The camera is not allowed' : b ? 'The camera is busy' : 'The camera did not open')+'</b><p>'+(d ? (ios ? 'Allow the camera for this page in the phone\'s settings, then try again.' : 'Tap the sign left of the page\'s address (in the app: hold its icon, then App info), allow <b>Camera</b> and <b>Location</b>, then try again.') : b ? 'Close the other app that uses it, then try again.' : 'Try again, or use the phone\'s own camera.')+'</p><button class="b go" id="ag">Try again</button><label class="b">Use the phone\'s own camera<input type="file" accept="image/*" capture="environment" data-own></label>'; }
   $('v').addEventListener('playing', function(){ $('sh').disabled = !st; });
@@ -233,18 +239,24 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   var P = [], cur = null, sel = null, db = null;
   function dbs(){ return db = db || new Promise(function(ok, no){ var q = indexedDB.open('gwcam', 1); q.onupgradeneeded = function(){ q.result.createObjectStore('p', { keyPath:'id' }); }; q.onsuccess = function(){ ok(q.result); }; q.onerror = no; }); }
   function store(f){ return dbs().then(function(d){ return new Promise(function(ok, no){ var t = d.transaction('p', 'readwrite'), r = f(t.objectStore('p')); t.oncomplete = function(){ ok(r && r.result); }; t.onerror = t.onabort = no; }); }); }
-  function keep(x){ return store(function(s){ return s.put({ id:x.id, ms:x.ms, name:x.name, b:x.f, say:x.say, bad:x.bad, saved:x.saved }); }).catch(function(){}); }
-  function drop(x){ x.gone = 1; P = P.filter(function(p){ return p!==x; }); if (x.url) URL.revokeObjectURL(x.url); if (x.raw){ URL.revokeObjectURL(x.raw.u); x.raw = null; } store(function(s){ return s.delete(x.id); }).catch(function(){}); }
-  function thumb(){ var x = P[0], e = $('th'); e.style.backgroundImage = x && x.url ? 'url('+x.url+')' : ''; e.className = x && x.wait ? 'wt' : ''; }
-  store(function(s){ return s.getAll(); }).then(function(L){ L.sort(function(a, b){ return b.id-a.id; }).forEach(function(r){ P.push({ id:r.id, ms:r.ms, name:r.name, f:r.b, url:URL.createObjectURL(r.b), say:r.say, bad:r.bad, saved:r.saved }); }); P.sort(function(a, b){ return b.id-a.id; }); thumb(); }).catch(function(){});
+  function keep(x){ return store(function(s){ return s.put({ id:x.id, ms:x.ms, name:x.name, b:x.f, say:x.say, bad:x.bad, saved:x.saved, po:x.po, sec:x.sec }); }).catch(function(){}); }
+  function drop(x){ x.gone = 1; P = P.filter(function(p){ return p!==x; }); if (x.url) URL.revokeObjectURL(x.url); if (x.pu) URL.revokeObjectURL(x.pu); if (x.raw){ URL.revokeObjectURL(x.raw.u); x.raw = null; } store(function(s){ return s.delete(x.id); }).catch(function(){}); }
+  // the small picture of a photo or video, and which of them is a video (it has a length)
+  function small(x){ return isV(x) ? x.pu||'' : x.url||x.raw && x.raw.u||''; }
+  function isV(x){ return x.sec!=null; }
+  // 30 photos and videos at most, and 400 MB: videos are big
+  function trim(){ while (P.length > 30) drop(P[P.length-1]); for (var i = 0, n = 0; i < P.length; i++){ n += P[i].f ? P[i].f.size : 0; if (i && n > 4e8){ P.slice(i).forEach(drop); break; } } }
+  function named(d, ext){ return 'GoWelMart-'+d.getFullYear()+'-'+n2(d.getMonth()+1)+'-'+n2(d.getDate())+'-'+n2(d.getHours())+n2(d.getMinutes())+n2(d.getSeconds())+ext; }
+  function thumb(){ var x = P[0], e = $('th'); e.style.backgroundImage = x && small(x) ? 'url('+small(x)+')' : ''; e.className = x && x.wait ? 'wt' : ''; }
+  store(function(s){ return s.getAll(); }).then(function(L){ L.sort(function(a, b){ return b.id-a.id; }).forEach(function(r){ P.push({ id:r.id, ms:r.ms, name:r.name, f:r.b, url:URL.createObjectURL(r.b), say:r.say, bad:r.bad, saved:r.saved, po:r.po, sec:r.sec, pu:r.po ? URL.createObjectURL(r.po) : '' }); }); P.sort(function(a, b){ return b.id-a.id; }); thumb(); }).catch(function(){});
 
   function shoot(){
-    if (!st || $('sh').disabled || !$('v').videoWidth) return; $('sh').disabled = true; $('fx').className = ''; void $('fx').offsetWidth; $('fx').className = 'go'; if (navigator.vibrate) navigator.vibrate(20);
+    if (!st || $('sh').disabled || !$('v').videoWidth) return; if (vid){ if (rec) recStop(); else recGo(0); return; } $('sh').disabled = true; $('fx').className = ''; void $('fx').offsetWidth; $('fx').className = 'go'; if (navigator.vibrate) navigator.vibrate(20);
     var ms = Date.now(), q = turned(); snap().then(function(p){ take(p, ms, q); }).catch(function(){ toast('The photo did not work. Try again.'); }).then(function(){ $('sh').disabled = !st; });
   }
   function take(p, ms, q){
-    var d = new Date(ms), x = { id:Math.max(ms, P[0] ? P[0].id+1 : 0), ms:ms, raw:p, q:q||0, wait:1, url:'', say:'Getting the location...', name:'GoWelMart-'+d.getFullYear()+'-'+n2(d.getMonth()+1)+'-'+n2(d.getDate())+'-'+n2(d.getHours())+n2(d.getMinutes())+n2(d.getSeconds())+'.jpg' };
-    P.forEach(function(o){ if (o.raw && !o.wait){ URL.revokeObjectURL(o.raw.u); o.raw = null; } }); P.unshift(x); while (P.length > 30) drop(P[P.length-1]); open(x);
+    var d = new Date(ms), x = { id:Math.max(ms, P[0] ? P[0].id+1 : 0), ms:ms, raw:p, q:q||0, wait:1, url:'', say:'Getting the location...', name:named(d, '.jpg') };
+    P.forEach(function(o){ if (o.raw && !o.wait){ URL.revokeObjectURL(o.raw.u); o.raw = null; } }); P.unshift(x); trim(); open(x);
     gpsAt(ms).then(function(g){ x.g = g; return finish(x, 1); });
   }
   // looks the address up, draws the strip and keeps the photo. first = also save it to the phone by itself, if that is on
@@ -258,17 +270,25 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // the strip below the picture, the same style as on the purchase page
   // whose camera took it stands first on the strip, with our logo
   var LOGO = new Image(); LOGO.src = 'logo-192.png';
+  function font(z, b, u){ return (b ? '700 ' : '400 ')+Math.round(z*u)+'px system-ui, Roboto, Arial, sans-serif'; }
+  // the lines of the strip for a picture W wide: [text, size, colour, bold, gap above]; when = date and time as written; az = size of the address
+  function lines(q, x, W, u, when, az){
+    var g = x.g, d = new Date(x.ms), p = 48*u, T = [], n = 0; az = az||35;
+    var put1 = function(t, z, col, b, gap){ q.font = font(z, b, u); var l = '', k = 0; String(t).split(' ').forEach(function(w){ var m = l ? l+' '+w : w; if (l && q.measureText(m).width > W-2*p){ T.push([l, z, col, b, gap]); k++; gap = 10; l = w; } else l = m; }); T.push([l, z, col, b, gap]); return k+1; };
+    put1('GoWelMart GPS Camera', 42, '#5eead4', 1, 0); put1(when, 62, '#ffffff', 1, 26); put1(wd(d)+', GMT '+off(d), 32, '#aab4c2', 0, 14); if (x.ad) n = put1(x.ad, az, '#ffffff', 0, 24);
+    if (g) put1('Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)', 32, '#aab4c2', 0, 20); else put1('No location', 35, '#fbbf24', 1, 24);
+    if (x.ad && !x.shop) put1(CREDIT, 24, '#8391a5', 0, 12);
+    var h = 2*p; T.forEach(function(l){ h += (l[1]+l[4]+8)*u; }); return { T:T, h:Math.round(h), n:n };
+  }
+  function paint(q, S, W, H, h, u){
+    var p = 48*u, y = H+p, lg = LOGO.complete && LOGO.naturalWidth ? 60*u : 0; q.fillStyle = '#171b21'; q.fillRect(0, H, W, h); q.textBaseline = 'top';
+    S.T.forEach(function(l, i){ y += l[4]*u; q.font = font(l[1], l[3], u); q.fillStyle = l[2]; if (!i && lg){ q.save(); q.beginPath(); q.arc(p+lg/2, y+20*u, lg/2, 0, 7); q.clip(); q.drawImage(LOGO, p, y+20*u-lg/2, lg, lg); q.restore(); } q.fillText(l[0], !i && lg ? p+lg+16*u : p, y); y += (l[1]+8)*u; });
+  }
   function under(x){
     var g = x.g, d = new Date(x.ms), go = function(max){
-      var r = x.raw, sw = x.q%2, iw = sw ? r.h : r.w, ih = sw ? r.w : r.h, k = Math.min(1, max/Math.max(iw, ih)), W = Math.round(iw*k), H = Math.round(ih*k), u = Math.min(W, H*1.1)/1200, c = document.createElement('canvas'), q = c.getContext('2d'), p = 48*u, T = [];
-      var font = function(z, b){ return (b ? '700 ' : '400 ')+Math.round(z*u)+'px system-ui, Roboto, Arial, sans-serif'; };
-      var put1 = function(t, z, col, b, gap){ q.font = font(z, b); var l = ''; String(t).split(' ').forEach(function(w){ var n = l ? l+' '+w : w; if (l && q.measureText(n).width > W-2*p){ T.push([l, z, col, b, gap]); gap = 10; l = w; } else l = n; }); T.push([l, z, col, b, gap]); };
-      var lg = LOGO.complete && LOGO.naturalWidth ? 60*u : 0; put1('GoWelMart GPS Camera', 42, '#5eead4', 1, 0); put1(dmy(d)+'   '+hm(d), 62, '#ffffff', 1, 26); put1(wd(d)+', GMT '+off(d), 32, '#aab4c2', 0, 14); if (x.ad) put1(x.ad, 35, '#ffffff', 0, 24);
-      if (g) put1('Lat '+g.y.toFixed(6)+'\u00b0  Long '+g.x.toFixed(6)+'\u00b0  (within '+Math.max(1, Math.round(g.r))+' m)', 32, '#aab4c2', 0, 20); else put1('No location', 35, '#fbbf24', 1, 24);
-      if (x.ad && !x.shop) put1(CREDIT, 24, '#8391a5', 0, 12);
-      var h = 2*p; T.forEach(function(l){ h += (l[1]+l[4]+8)*u; }); h = Math.round(h); c.width = W; c.height = H+h;
-      q.save(); q.translate(W/2, H/2); q.rotate(x.q*Math.PI/2); q.drawImage(r.e, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore();
-      q.fillStyle = '#171b21'; q.fillRect(0, H, W, h); q.textBaseline = 'top'; var y = H+p; T.forEach(function(l, i){ y += l[4]*u; q.font = font(l[1], l[3]); q.fillStyle = l[2]; if (!i && lg){ q.save(); q.beginPath(); q.arc(p+lg/2, y+20*u, lg/2, 0, 7); q.clip(); q.drawImage(LOGO, p, y+20*u-lg/2, lg, lg); q.restore(); } q.fillText(l[0], !i && lg ? p+lg+16*u : p, y); y += (l[1]+8)*u; });
+      var r = x.raw, sw = x.q%2, iw = sw ? r.h : r.w, ih = sw ? r.w : r.h, k = Math.min(1, max/Math.max(iw, ih)), W = Math.round(iw*k), H = Math.round(ih*k), u = Math.min(W, H*1.1)/1200, c = document.createElement('canvas'), q = c.getContext('2d');
+      var S = lines(q, x, W, u, dmy(d)+'   '+hm(d)), h = S.h; c.width = W; c.height = H+h;
+      q.save(); q.translate(W/2, H/2); q.rotate(x.q*Math.PI/2); q.drawImage(r.e, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore(); paint(q, S, W, H, h, u);
       return blobOf(c, .92).then(function(b){ c.width = c.height = 0; return b; }); };
     return go(4096).catch(function(){ return go(2048); }).then(function(b){ return new File([b.slice(0, 2), exif(d, g), b.slice(2)], x.name, { type:'image/jpeg', lastModified:x.ms }); });
   }
@@ -285,20 +305,72 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     u2(0xFFE1); u2(n+8); B = B.concat([69, 120, 105, 102, 0, 0]); u2(0x4D4D); u2(42); u4(8); ifd(I0(p1, p2), 8); ifd(X1, p1); if (G) ifd(G, p2); return new Uint8Array(B);
   }
 
+  // ---- video: the camera's picture and the strip below it are drawn on a canvas and recorded with the sound, so the time and place are part of the video. At most 3 minutes, and below 50 MB so that it can be shared ----
+  var vid = 0, rec = null, MAXS = 180, MAXB = 46e6, RATE = 2e6;
+  // H.264 with AAC plays everywhere; the others are only for browsers without it and are changed afterwards where the phone can do that
+  var KINDS = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,opus', 'video/webm;codecs=h264,opus', 'video/mp4', 'video/webm'];
+  function ms2(n){ n = Math.round(n||0); return Math.floor(n/60)+':'+n2(n%60); }
+  function mux(){ return window.GWMux ? Promise.resolve(window.GWMux) : new Promise(function(ok, no){ var s = document.createElement('script'); s.src = 'mux.js'; s.onload = function(){ window.GWMux ? ok(window.GWMux) : no(new Error('mux')); }; s.onerror = function(){ s.remove(); no(new Error('mux')); }; document.head.appendChild(s); }); }
+  function face(){ var on = !!rec; $('sh').className = on ? 'rc' : vid ? 'vd' : ''; $('sh').setAttribute('aria-label', on ? 'Stop the video' : vid ? 'Start the video' : 'Take photo'); $('rt').hidden = !on; ['th', 'fp', 'mb'].forEach(function(k){ $(k).disabled = on; }); [].forEach.call($('md').children, function(b, i){ b.disabled = on; b.className = i===vid ? 'on' : ''; b.setAttribute('aria-pressed', i===vid); }); }
+  $('md').onclick = function(e){ var v = e.target.getAttribute('data-v'); if (v===null || rec || +v===vid) return; if (+v && (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream)){ toast('This browser cannot record videos. Update it, or use Chrome.', 4500); return; } vid = +v; face(); camOff(); camOn(); if (vid) mux().catch(function(){}); };
+  function recGo(i){
+    var bad = (get('gwcam_novid')||'').split('|'), K = KINDS.filter(function(k){ return MediaRecorder.isTypeSupported(k); }), L = K.filter(function(k){ return bad.indexOf(k) < 0; }); if (!L.length) L = K; if (!L[i]){ put('gwcam_novid', null); toast('The video did not work on this phone.', 4000); return; }
+    var v = $('v'), q0 = turned(), sw = q0%2, vw = v.videoWidth, vh = v.videoHeight, k = Math.min(1, 1280/Math.max(vw, vh)), e16 = function(n){ return Math.max(16, Math.round(n/16)*16); }, W = e16((sw ? vh : vw)*k), H = e16((sw ? vw : vh)*k), u = Math.min(W, H*1.1)/1200;
+    var c = document.createElement('canvas'), q = c.getContext('2d', { alpha:false }), ms = Date.now(), R = rec = { ms:ms, B:[], n:0, ad:'', t:0, h:0, dead:0, need:0 };
+    var now = function(){ var t = Date.now(), g = best(t), ok = g && LA && LA.a && far(LA, g) <= 40, d = new Date(t); if (g) R.g = g; if (ok){ R.ad = LA.a; R.shop = LA.shop; } return { x:{ ms:t, g:g, ad:ok ? LA.a : '', shop:ok && LA.shop }, w:dmy(d)+'   '+hm(d).replace(' ', ':'+n2(d.getSeconds())+' ') }; };
+    // the picture's size cannot change while recording: room for three lines of address if it is not known yet; a longer one is written smaller
+    var o = now(), f = lines(q, { ms:ms, g:{ y:10, x:100, r:100 }, ad:o.x.ad||'x' }, W, u, o.w), hh = f.h+Math.max(0, (o.x.ad ? 2 : 3)-f.n)*53*u, h = Math.ceil((H+hh)/16)*16-H; c.width = W; c.height = H+h;
+    var strip = function(){ var o = now(), z = 35, S; do S = lines(q, o.x, W, u, o.w, z); while (S.h > h && (z -= 3) > 14); paint(q, S, W, H, h, u); };
+    var frame = function(){ if (!v.videoWidth) return; q.save(); q.beginPath(); q.rect(0, 0, W, H); q.clip(); q.translate(W/2, H/2); q.rotate(q0*Math.PI/2); q.drawImage(v, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore(); var s = Math.floor(Date.now()/1000); if (s!==R.s){ R.s = s; strip(); } };
+    frame(); var cs = c.captureStream(30), A = st.getAudioTracks().filter(function(t){ return t.readyState==='live'; }), m;
+    var next = function(){ if (R.dead || R.end) return; R.dead = 1; R.off(); put('gwcam_novid', bad.concat(L[i]).filter(Boolean).join('|')); if (rec===R) rec = null; try{ m && m.state!=='inactive' && m.stop(); }catch(e){} face(); if (st) recGo(0); };
+    R.off = function(){ clearInterval(R.t); clearInterval(R.k); clearTimeout(R.w); cs.getTracks().forEach(function(t){ t.stop(); }); if (R.lock) R.lock.release().catch(function(){}); R.lock = null; };
+    try{ m = new MediaRecorder(new MediaStream(cs.getVideoTracks().concat(A)), { mimeType:L[i], videoBitsPerSecond:RATE, audioBitsPerSecond:96000 }); }catch(e){ next(); return; }
+    R.m = m; m.ondataavailable = function(e){ if (e.data && e.data.size){ R.B.push(e.data); R.n += e.data.size; clearTimeout(R.w); if (R.n > MAXB) recStop('This is the biggest size that can be sent.'); } };
+    // some phones say yes to a kind they cannot record: an error or no data in the first seconds = the next kind, remembered
+    m.onerror = function(){ if (R.n > 2e5) recStop(); else next(); }; m.onstop = function(){ if (!R.dead) recEnd(R, L[i]); };
+    try{ m.start(1000); }catch(e){ next(); return; } R.ms = Date.now(); R.w = setTimeout(function(){ if (!R.n && !R.end) next(); }, 6000);
+    R.k = setInterval(frame, 33); R.t = setInterval(function(){ var s = (Date.now()-R.ms)/1000; $('rt').textContent = ms2(Math.floor(s))+' / '+ms2(MAXS)+(A.length ? '' : ', no sound'); if (s >= MAXS) recStop('3 minutes is the longest.'); }, 250); $('rt').textContent = '0:00 / '+ms2(MAXS)+(A.length ? '' : ', no sound');
+    setTimeout(function(){ if (!R.dead) c.toBlob(function(b){ R.po = b; }, 'image/jpeg', .8); }, 300);
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ if (R.end || R.dead) l.release(); else R.lock = l; }).catch(function(){}); if (navigator.vibrate) navigator.vibrate(20); face();
+    R.shot = function(){ return new Promise(function(ok){ if (R.po) ok(R.po); else c.toBlob(ok, 'image/jpeg', .8); }); };
+  }
+  function recStop(why){ var R = rec; if (!R || R.end) return; R.end = Date.now(); rec = null; clearInterval(R.k); if (why) toast(why, 4000); try{ if (R.m.state!=='inactive') R.m.stop(); }catch(e){} face(); }
+  function recEnd(R, kind){
+    // stopped by the browser itself, for example when the camera was taken by a call
+    if (!R.end){ R.end = Date.now(); if (rec===R) rec = null; face(); } R.off(); if (!R.n){ toast('The video did not work. Try again.'); return; }
+    var d = new Date(R.ms), type = (R.B[0].type||kind).split(';')[0], ext = /mp4/.test(type) ? '.mp4' : '.webm', b = new Blob(R.B, { type:type }); R.B = [];
+    var x = { id:Math.max(R.ms, P[0] ? P[0].id+1 : 0), ms:R.ms, g:R.g, q:0, wait:1, url:'', sec:(R.end-R.ms)/1000, say:'Making the video ready...', name:named(d, ext) }; P.unshift(x); R.shot().then(function(po){ if (x.gone || !po) return; x.po = po; x.pu = URL.createObjectURL(po); show(x); thumb(); return po; }).catch(function(){}).then(function(){
+      return plain(b, d, function(p){ x.say = 'Making the video ready... '+Math.round(p*100)+'%'; if (cur===x) show(x); }); }).then(function(f){ x.name = named(d, '.mp4'); return f; }, function(){ return b; }).then(function(f){
+      if (x.gone) return; x.f = f; x.url = URL.createObjectURL(f); x.wait = 0; x.bad = !R.g || !R.ad ? 1 : 0; x.say = (!R.g ? (gs==='denied' ? NOLOC : 'The phone gave no location in time.') : R.ad||'No address came in time. Position only.')+' ('+(f.size/1048576).toFixed(f.size < 1e7 ? 1 : 0)+' MB)';
+      trim(); if (auto()) down(x, 1); keep(x); show(x); thumb(); }); open(x); thumb();
+  }
+  // browsers record an mp4 in pieces and without its length, which Signal, WhatsApp and galleries can refuse: made into a plain one here, on the phone. The picture is only copied, unless the browser has no H.264 of its own
+  function plain(b, d, tell){
+    return mux().then(function(M){ var out = new M.Output({ format:new M.Mp4OutputFormat({ fastStart:'in-memory' }), target:new M.BufferTarget() }), inp = new M.Input({ source:new M.BlobSource(b), formats:[M.MP4, M.WEBM, M.MATROSKA] });
+      return Promise.all([M.canEncodeAudio('aac').catch(function(){ return false; }), M.canEncodeVideo('avc').catch(function(){ return false; }), inp.getPrimaryAudioTrack(), inp.getPrimaryVideoTrack()]).then(function(a){
+        var opt = { input:inp, output:out, tags:{ title:'GoWelMart GPS Camera', date:d }, showWarnings:false }; if (a[2] && a[0]) opt.audio = { codec:'aac', bitrate:96000 }; if (a[1]) opt.video = { codec:'avc', bitrate:RATE };
+        return M.Conversion.init(opt).then(function(C){ if (!C.isValid || C.discardedTracks.length) throw new Error('tracks'); var t = 0; C.onProgress = function(p){ if (Date.now()-t > 500){ t = Date.now(); tell(p); } }; return C.execute(); }); }).then(function(){ var r = out.target.buffer; if (!r || !r.byteLength) throw new Error('empty'); return new Blob([r], { type:'video/mp4' }); }); });
+  }
+
   // ---- one photo, big ----
   function open(x){ cur = x; sel = null; if ($('vw').hidden){ $('vw').hidden = false; history.pushState({ v:1 }, ''); } zo(0); draw(); }
   function zo(on){ $('pic').className = on ? 'zo' : ''; if (!on) $('pic').scrollTop = $('pic').scrollLeft = 0; }
   function show(x){ if (!$('vw').hidden) draw(); }
+  function quiet(){ var e = $('vi'); if (e.getAttribute('src')){ e.pause(); e.removeAttribute('src'); e.removeAttribute('poster'); e.load(); } }
   function draw(){
-    var x = cur; if (!x) return; var d = new Date(x.ms), u = x.url || x.raw && x.raw.u || '', S = sel; if ($('im').getAttribute('src')!==u) $('im').src = u; $('vt').textContent = S ? S.length+' selected' : dmy(d).slice(0, 5)+', '+hm(d);
-    $('say').innerHTML = S ? 'Tap the photos to send or save together, 10 at most.' : '<span'+(x.bad ? ' class="w"' : '')+'>'+E(x.say)+'</span>'+(!x.wait && x.g && !x.ad && x.raw ? ' <button id="re">Try again</button>' : '');
-    var R = P.map(function(p){ return '<button data-i="'+p.id+'" aria-label="Photo '+E(hm(new Date(p.ms)))+'" class="'+(S ? S.indexOf(p)>=0 ? 'on ck' : '' : p===x ? 'on' : '')+'" style="background-image:url('+(p.url || p.raw && p.raw.u || '')+')"></button>'; }).join(''), w = $('row').scrollLeft; $('row').innerHTML = R; $('row').scrollLeft = w;
+    var x = cur; if (!x) return; var d = new Date(x.ms), v = isV(x) && !!x.url, u = small(x), S = sel, e = $('vi'); $('im').hidden = v; e.hidden = !v; if (v){ if (e.getAttribute('src')!==x.url){ e.poster = x.pu; e.src = x.url; } } else quiet();
+    if (!v && $('im').getAttribute('src')!==u){ if (u) $('im').src = u; else $('im').removeAttribute('src'); } $('vt').textContent = S ? S.length+' selected' : dmy(d).slice(0, 5)+', '+hm(d)+(isV(x) ? ', '+ms2(x.sec) : '');
+    $('say').innerHTML = S ? 'Tap the ones to send or save together, 10 at most.' : '<span'+(x.bad ? ' class="w"' : '')+'>'+E(x.say)+'</span>'+(!x.wait && x.g && !x.ad && x.raw ? ' <button id="re">Try again</button>' : '');
+    var R = P.map(function(p){ return '<button data-i="'+p.id+'" aria-label="'+(isV(p) ? 'Video ' : 'Photo ')+E(hm(new Date(p.ms)))+'" class="'+(isV(p) ? 'vd ' : '')+(S ? S.indexOf(p)>=0 ? 'on ck' : '' : p===x ? 'on' : '')+'" style="background-image:url('+small(p)+')"></button>'; }).join(''), w = $('row').scrollLeft; $('row').innerHTML = R; $('row').scrollLeft = w;
     $('mt').textContent = M.t || 'Add a message for Signal'; $('mt').className = M.t ? '' : 'z'; var L = S || [x], busy = !L.length || L.some(function(p){ return p.wait || !p.f; }); $('sr').disabled = $('sv').disabled = busy; $('sr').textContent = S ? 'Send '+S.length+' to Signal' : 'Send to Signal'; $('sv').textContent = !S && x.saved ? 'Saved' : 'Save'; $('se').textContent = S ? 'Cancel' : 'Select'; $('se').disabled = !S && P.length < 2; $('tn').hidden = !!S || !x.raw || !!x.wait; $('de').disabled = S ? !S.length : false;
   }
   function auto(){ var a = get('gwcam_auto'); return a ? a==='1' : !ios; }
   function down(x, quiet){ var a = document.createElement('a'); a.href = x.url; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); x.saved = 1; toast(ios ? 'Saved in Files' : 'Saved in Downloads'); }
   function share(L){
-    var F = L.map(function(p){ return new File([p.f], p.name, { type:'image/jpeg', lastModified:p.ms }); }); if (!navigator.canShare || !navigator.canShare({ files:F })){ toast('This browser cannot share photos. Use Save.'); return; }
+    var F = L.map(function(p){ return new File([p.f], p.name, { type:isV(p) ? p.f.type : 'image/jpeg', lastModified:p.ms }); });
+    // Chrome hands over 50 MB at most in one go
+    if (F.reduce(function(n, f){ return n+f.size; }, 0) > 50*1048576){ toast(L.length > 1 ? 'Too big together. Send fewer at once.' : 'Too big to send from here. Tap Save, then add it in Signal.', 5000); return; } if (!navigator.canShare || !navigator.canShare({ files:F })){ toast('This browser cannot share '+(L.some(isV) ? 'videos' : 'photos')+'. Use Save.'); return; }
     // the phone's share menu, where Signal is picked: no website can open Signal with a photo by itself. Signal may leave the text out next to a photo, so it is copied too
     var o = { files:F }, t = M.t.trim(); if (t){ o.text = t; try{ navigator.clipboard.writeText(t).catch(function(){}); }catch(e){} }
     navigator.share(o).then(function(){ if (sel){ sel = null; draw(); } if (t) toast('Message missing in Signal? Press and hold there and paste it.', 5000); }).catch(function(e){ if (e && e.name!=='AbortError') toast('The share menu did not open. Try again, or use Save.'); });
@@ -321,15 +393,15 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   }
   $('ms').onclick = mOpen;
   function back(){ if (!$('vw').hidden) history.back(); }
-  addEventListener('popstate', function(){ if (!$('mn').hidden){ $('mn').hidden = true; if (!$('vw').hidden) draw(); return; } if (!$('vw').hidden){ if ($('pic').className){ zo(0); history.pushState({ v:1 }, ''); return; } $('vw').hidden = true; sel = null; $('im').removeAttribute('src'); thumb(); live(); } });
+  addEventListener('popstate', function(){ if (!$('mn').hidden){ $('mn').hidden = true; if (!$('vw').hidden) draw(); return; } if (!$('vw').hidden){ if ($('pic').className){ zo(0); history.pushState({ v:1 }, ''); return; } $('vw').hidden = true; sel = null; $('im').removeAttribute('src'); quiet(); thumb(); live(); } });
   $('bk').onclick = back; $('im').onclick = function(){ if (!cur.wait) zo(!$('pic').className); };
   $('tn').onclick = function(){ var x = cur; if (!x.raw || x.wait) return; x.q = (x.q+1)%4; x.wait = 1; draw(); under(x).then(function(f){ var old = x.url; x.f = f; x.url = URL.createObjectURL(f); URL.revokeObjectURL(old); x.saved = 0; keep(x); }).catch(function(){ toast('Turning did not work'); }).then(function(){ x.wait = 0; draw(); }); };
   var dl = 0; $('de').onclick = function(){ if (Date.now()-dl > 3000){ dl = Date.now(); toast('Tap again to delete'+(sel ? ' '+sel.length : '')+' here. Saved copies stay.'); return; } dl = 0; (sel||[cur]).slice().forEach(drop); sel = null; if (!P.length){ back(); return; } if (P.indexOf(cur)<0) cur = P[0]; zo(0); draw(); };
   $('sr').onclick = function(){ share((sel||[cur]).slice()); }; $('sv').onclick = function(){ (sel||[cur]).forEach(function(x, i){ setTimeout(function(){ down(x); keep(x); if (!sel) draw(); }, i*400); }); };
   $('se').onclick = function(){ sel = sel ? null : cur.wait ? [] : [cur]; zo(0); draw(); };
-  $('row').onclick = function(e){ var i = e.target.getAttribute('data-i'), x = P.filter(function(p){ return String(p.id)===i; })[0]; if (!x) return; if (sel){ var n = sel.indexOf(x); if (n>=0) sel.splice(n, 1); else if (sel.length < 10) sel.push(x); else toast('10 photos at most'); } else { cur = x; zo(0); } draw(); };
+  $('row').onclick = function(e){ var i = e.target.getAttribute('data-i'), x = P.filter(function(p){ return String(p.id)===i; })[0]; if (!x) return; if (sel){ var n = sel.indexOf(x); if (n>=0) sel.splice(n, 1); else if (sel.length < 10) sel.push(x); else toast('10 at most'); } else { cur = x; zo(0); } draw(); };
   $('say').onclick = function(e){ if (e.target.id!=='re') return; var x = cur; if (!x.raw || x.wait) return; finish(x, 0); };
-  $('th').onclick = function(){ if (P.length) open(P[0]); else toast('No photos yet'); };
+  $('th').onclick = function(){ if (P.length) open(P[0]); else toast('Nothing here yet'); };
   $('sh').onclick = shoot; $('fp').onclick = function(){ front = !front; put('gwcam_front', front ? '1' : null); camOff(); camOn(); }; $('zm').onclick = function(){ zoom(z < 1.9 ? 2 : 1); };
   $('fl').onclick = function(){ if (!tr) return; torch = torch ? 0 : 1; tr.applyConstraints({ advanced:[zc ? { torch:!!torch, zoom:z } : { torch:!!torch }] }).catch(function(){ torch = 0; toast('The light did not work'); }).then(function(){ $('fl').className = 'ic'+(torch ? ' on' : ''); }); };
   // the phone's own camera app: only a picture taken just now, never one from the gallery
@@ -341,7 +413,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function menuOff(){ if (!$('mn').hidden) history.back(); }
   function menu(){
     $('mn').innerHTML = '<div class="s" role="dialog" aria-label="Menu"><div class="h"><b>GoWelMart KPI GPS Camera</b><button class="ic" data-m="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
-      + '<label class="r"><span>Save every photo by itself<small>Into '+(ios ? 'Files' : 'Downloads, also seen in the gallery')+'. The last 30 stay in this app too.</small></span><input type="checkbox" id="au"'+(auto() ? ' checked' : '')+'></label>'
+      + '<label class="r"><span>Save every photo and video by itself<small>Into '+(ios ? 'Files' : 'Downloads, also seen in the gallery')+'. The last 30 stay in this app too (400 MB at most).</small></span><input type="checkbox" id="au"'+(auto() ? ' checked' : '')+'></label>'
       + (HOME && !APP ? '<button class="r" data-m="i"><span>Install as app</span></button>' : '')
       + '<button class="r" data-m="s"><span>Send this app to another phone<small>Anyone can open the link. The address works at once, nothing to set up.</small></span></button>'
       + '<label class="r"><span>Use the phone\'s own camera<small>For one photo. Same details below it.</small></span><input type="file" accept="image/*" capture="environment" data-own style="position:absolute;width:1px;height:1px;opacity:0"></label>'
@@ -360,7 +432,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // ---- start; everything rests while the app is not on the screen ----
   function wake(){ t0 = Date.now(); LA = null; lt = 0; AD = []; lcN = 0; clock(); camOn(); gpsOn(); keyAsk(); live(); newer(); }
   // an app left open for days gets the new version when it comes back, but never while a photo or the menu is open
-  var tag = ''; function newer(){ if (!HOME) return; fetch(location.pathname, { method:'HEAD', cache:'no-store' }).then(function(r){ var e = r.ok && (r.headers.get('last-modified')||r.headers.get('etag')); if (!e) return; if (tag && e!==tag && !document.hidden && $('vw').hidden && $('mn').hidden && !$('sh').matches(':active') && !P.some(function(x){ return x.wait; })) location.reload(); else if (!tag) tag = e; }).catch(function(){}); }
+  var tag = ''; function newer(){ if (!HOME) return; fetch(location.pathname, { method:'HEAD', cache:'no-store' }).then(function(r){ var e = r.ok && (r.headers.get('last-modified')||r.headers.get('etag')); if (!e) return; if (tag && e!==tag && !document.hidden && !rec && $('vw').hidden && $('mn').hidden && !$('sh').matches(':active') && !P.some(function(x){ return x.wait; })) location.reload(); else if (!tag) tag = e; }).catch(function(){}); }
   document.addEventListener('visibilitychange', function(){ if (document.hidden){ camOff(); gpsOff(); } else wake(); });
   addEventListener('storage', function(e){ if (/^gwq_(places|geo)$/.test(e.key||'')){ LA = null; lt = 0; live(); } });
   addEventListener('hashchange', function(){ if (linkIn()){ LA = null; lt = 0; live(); toast('The address is set up on this phone'); } ka = 0; kn = ''; keyAsk(); if (!ios && location.hash) history.replaceState(history.state, '', location.pathname); });
