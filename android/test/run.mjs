@@ -95,6 +95,9 @@ async function update() {
 }
 // how the position behaves on a first start, three times
 async function place() {
+  // first start without internet, which then comes
+  adb('install', '-r', apk); for (const p of ['CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) sh(`pm grant ${PK} android.permission.${p}`); sh('cmd connectivity airplane-mode enable'); await nap(2); sh(`am start -n ${PK}/.Main`);
+  ok('first start without internet says so', await sees(/No internet/)); shot('29-no-internet'); sh('cmd connectivity airplane-mode disable'); ok('goes on by itself when it is there', await sees(/Take photo/, 40));
   const ask = () => js(`new Promise(function(ok){navigator.geolocation.getCurrentPosition(function(g){ok('got '+g.coords.latitude+' r'+g.coords.accuracy)},function(e){ok('error '+e.code+' '+e.message)},{enableHighAccuracy:true,maximumAge:0,timeout:12000})})`);
   for (let i = 0; i < 3; i++) {
     try { adb('uninstall', PK); } catch { } adb('install', '-r', apk); console.log('enabled:', sh('cmd location is-location-enabled').trim()); sh(`am start -n ${PK}/.Main`); await nap(3);

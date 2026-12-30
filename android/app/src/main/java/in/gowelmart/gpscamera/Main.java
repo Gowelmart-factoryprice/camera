@@ -459,7 +459,10 @@ public class Main extends Activity {
         public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) {
             if (!q.isForMainFrame()) return;
             failed = true;
-            note("No internet", "The camera needs it the first time. After that it also opens without.", "Try again", () -> web.loadUrl(HOME));
+            note("No internet", "The camera needs it the first time. It goes on by itself when the internet is there.", "Try again", () -> web.loadUrl(HOME));
+            // the internet often comes a moment later: goes on by itself
+            View n = note;
+            n.postDelayed(() -> { if (note == n && web != null) web.loadUrl(HOME); }, 4000);
         }
 
         @Override
