@@ -3,9 +3,9 @@ name: Android app, signed file
 on:
   workflow_dispatch:
   push:
-    paths: ['app/GoWelMart-GPS-Camera.apk']
+    paths: ['app/GoWelMart-GPS-Camera.apk', '.github/workflows/android-signed.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   opens:
     runs-on: ubuntu-latest
@@ -22,3 +22,8 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
           script: sh android/test/signed.sh
+      - if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete android-signed --yes 2>/dev/null || true
+          gh release create android-signed signed/* --draft --title "Check of the signed file" --notes "Commit ${{ github.sha }}"
