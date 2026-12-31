@@ -26,7 +26,7 @@ jobs:
           run() { $G "$@" > log.txt 2>&1 && tail -3 log.txt || { cat log.txt; { grep -A3 -E 'error:|Error:|ERROR' log.txt | head -40; grep -A8 'What went wrong' log.txt; } | cut -c1-300 | sed 's/^/::error::/'; exit 1; }; }
           run assembleRelease lintCameraRelease lintPurchaseRelease lintWarehouseRelease assembleDebug
           for f in camera purchase warehouse; do cp $O/$f/release/app-$f-release-unsigned.apk apk/$f-unsigned.apk; cp $O/$f/debug/app-$f-debug.apk apk/$f-test.apk; done
-          run assembleDebug -PtestCode=2
+          run assembleDebug -PtestCode=99
           for f in camera purchase warehouse; do cp $O/$f/debug/app-$f-debug.apk apk/$f-test-newer.apk; done; ls -l apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: apk }
@@ -34,7 +34,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 14
-    strategy: { fail-fast: false, matrix: { include: [{ api: 36, test: purchase-link }, { api: 36, test: purchase-photo }, { api: 36, test: warehouse-update }, { api: 34, test: warehouse-link }, { api: 34, test: warehouse-photo }, { api: 34, test: purchase-update }, { api: 30, test: purchase-link }, { api: 36, test: camera }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ api: 36, test: purchase-scan, back: virtualscene }, { api: 34, test: warehouse-scan, back: virtualscene }, { api: 36, test: purchase-link }, { api: 36, test: purchase-photo }, { api: 36, test: warehouse-update }, { api: 34, test: warehouse-link }, { api: 34, test: warehouse-photo }, { api: 34, test: purchase-update }, { api: 30, test: purchase-link }, { api: 36, test: camera }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -53,7 +53,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
+          # a picture of the QR code hangs in front of the virtual phone
+          pre-emulator-launch-script: |
+            cp android/test/qr.png $ANDROID_HOME/emulator/resources/qr.png
+            printf 'poster qr\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault qr.png\n' > $ANDROID_HOME/emulator/resources/Toren1BD.posters
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back ${{ matrix.back || 'emulated' }} -camera-front emulated
           script: sh android/test/run.sh ${{ matrix.test }}
       - if: always()
         uses: actions/upload-artifact@v4

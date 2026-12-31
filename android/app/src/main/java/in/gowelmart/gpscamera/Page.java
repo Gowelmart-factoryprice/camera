@@ -9,11 +9,11 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** A full page with a heading, a line of text, one button and, if wanted, a second one. */
+/** A full page with a heading, a line of text, one button and, if wanted, one or two more. */
 final class Page {
     final LinearLayout view;
     final TextView text;
-    final Button go, other;
+    final Button go, more, other;
 
     Page(Context c, String head, String say, String press, Runnable run) {
         int p = Math.round(24 * c.getResources().getDisplayMetrics().density);
@@ -35,11 +35,14 @@ final class Page {
         text.setGravity(Gravity.CENTER);
         text.setPadding(0, p / 2, 0, p);
         go = button(c, press, 0xff0f766e, run);
+        more = button(c, "", c.getColor(R.color.second), null);
+        more.setVisibility(View.GONE);
         other = button(c, "", c.getColor(R.color.second), null);
         other.setVisibility(View.GONE);
         view.addView(h);
         view.addView(text);
         add(go, p);
+        add(more, p);
         add(other, p);
     }
 
@@ -49,7 +52,7 @@ final class Page {
         view.addView(b, l);
     }
 
-    private static Button button(Context c, String t, int color, Runnable run) {
+    static Button button(Context c, String t, int color, Runnable run) {
         Button b = new Button(c);
         b.setText(t);
         b.setTextSize(17);
@@ -60,9 +63,13 @@ final class Page {
         return b;
     }
 
-    void second(String t, Runnable run) {
-        other.setText(t);
-        other.setOnClickListener(v -> run.run());
-        other.setVisibility(View.VISIBLE);
+    void second(String t, Runnable run) { show(other, t, run); }
+
+    void more(String t, Runnable run) { show(more, t, run); }
+
+    private static void show(Button b, String t, Runnable run) {
+        b.setText(t);
+        b.setOnClickListener(v -> run.run());
+        b.setVisibility(View.VISIBLE);
     }
 }

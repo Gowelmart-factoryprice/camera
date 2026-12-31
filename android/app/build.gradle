@@ -21,8 +21,8 @@ android {
         }
         def qc = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/'
         camera { one(it, 'in.gowelmart.gpscamera', '1', '1.0', '/camera/', 'camera/app/', '') }
-        purchase { one(it, 'in.gowelmart.purchase', '1', '1.0', qc, 'camera/purchase/', 'p') }
-        warehouse { one(it, 'in.gowelmart.warehouse', '1', '1.0', qc, 'camera/warehouse/', 'q') }
+        purchase { one(it, 'in.gowelmart.purchase', '2', '1.1', qc, 'camera/purchase/', 'p') }
+        warehouse { one(it, 'in.gowelmart.warehouse', '2', '1.1', qc, 'camera/warehouse/', 'q') }
     }
     sourceSets {
         purchase { res.srcDirs += 'src/link/res' }
@@ -40,4 +40,5 @@ android {
 dependencies {
     implementation 'androidx.webkit:webkit:1.14.0'
     implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.zxing:core:3.5.3'      // reads QR codes, on the phone itself
 }

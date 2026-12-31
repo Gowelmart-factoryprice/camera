@@ -203,9 +203,9 @@ public class Main extends Activity {
                 case "link": {
                     String w = o.getString("why");
                     done(r, n, new JSONObject());
-                    if (TEAM && "bad".equals(w)) ask("This link has stopped", "It does not work any more. Ask for a new one, copy it, then press Paste the link.");
-                    else if (TEAM && "device".equals(w)) ask("Not approved yet", "This link works only on the owner's approved devices. Make a fresh link in the purchase Sheet (Purchase sync, then Phone page link), copy it, then press Paste the link.");
-                    else if (TEAM && "team".equals(w)) { keep(null); ask("Link of the other team", "This app is for the " + TEAMNAME + " team, and that link is for the other one. Copy the right link, then press Paste the link."); }
+                    if (TEAM && "bad".equals(w)) ask("This link has stopped", "It does not work any more. Ask for a new one, then scan its QR code or paste it.");
+                    else if (TEAM && "device".equals(w)) ask("Not approved yet", "This link works only on the owner's approved devices. Make a fresh link in the purchase Sheet (Purchase sync, then Phone page link), then scan its QR code here within 15 minutes.");
+                    else if (TEAM && "team".equals(w)) { keep(null); ask("Link of the other team", "This app is for the " + TEAMNAME + " team, and that link is for the other one. Scan or paste the right one."); }
                     break;
                 }
                 // a photo that another app shared, in pieces
@@ -578,12 +578,13 @@ public class Main extends Activity {
 
     private void home() {
         String l = mem().getString("link", null);
-        if (l == null) ask("Open your link once", "Copy the " + TEAMNAME + " link that you got (press and hold it, then Copy). Then press Paste the link. After that this app opens by itself.");
+        if (l == null) ask("Open your link once", "Scan the QR code of the " + TEAMNAME + " link. Or copy the link that you got (press and hold it, then Copy) and press Paste the link. After that this app opens by itself.");
         else go(l);
     }
 
     private void go(String l) {
         unnote();
+        unscan();
         if (web == null) { old(); return; }
         ready = false;
         // the page would not start again for a change behind the # only
@@ -593,13 +594,45 @@ public class Main extends Activity {
     }
 
     private void ask(String head, String text) {
-        note(head, text, "Paste the link", () -> {
+        note(head, text, "Scan QR code", this::scan);
+        page.more("Paste the link", () -> {
             ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
             String l = c == null || c.getItemCount() == 0 ? null : linkIn(c.getItemAt(0).coerceToText(this));
             if (l == null) say("No GoWelMart link was copied. Copy it first, then press here again."); else take(l);
         });
         linking = true;
         if (mem().getString("link", null) != null) page.second("Back", this::home);
+    }
+
+    // the QR code that the purchase Sheet shows under Phone page link. It holds the same link, so it goes the same way as a pasted one
+    private Scan scan;
+    private long told = -9999;
+
+    private void scan() {
+        need(new String[]{Manifest.permission.CAMERA}, ok -> {
+            if (scan != null || !asking()) return;
+            if (!ok) { say("Allow the camera to scan, or press Paste the link"); return; }
+            scan = new Scan(this, t -> {
+                String l = linkIn(t);
+                if (scan == null) return false;
+                if (l == null) {
+                    if (SystemClock.elapsedRealtime() - told > 4000) { told = SystemClock.elapsedRealtime(); say("That is not a GoWelMart link"); }
+                    return false;
+                }
+                unscan();
+                take(l);
+                return true;
+            }, this::unscan, () -> { unscan(); say("The camera did not open. Close other camera apps and try again, or press Paste the link"); });
+            root.addView(scan, update.showing() ? root.getChildCount() - 1 : -1, new FrameLayout.LayoutParams(-1, -1));
+        });
+    }
+
+    private void unscan() {
+        if (scan == null) return;
+        Scan s = scan;
+        scan = null;
+        s.close();
+        root.removeView(s);
     }
 
     // the third part of an owner's link is good once: it is used now and not kept
@@ -613,7 +646,7 @@ public class Main extends Activity {
     private boolean came(Intent i) {
         if (!TEAM || i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         String a = i.getAction();
-        if ("in.gowelmart.CHANGE_LINK".equals(a)) { ask("Change the link", "Copy the new " + TEAMNAME + " link, then press Paste the link."); return true; }
+        if ("in.gowelmart.CHANGE_LINK".equals(a)) { ask("Change the link", "Scan the QR code of the new " + TEAMNAME + " link, or copy the link and press Paste the link."); return true; }
         boolean send = Intent.ACTION_SEND.equals(a) || Intent.ACTION_SEND_MULTIPLE.equals(a);
         if (send && i.getType() != null && i.getType().startsWith("image/")) {
             fetch(uris(i), "come", l -> { if (!l.isEmpty()) { come = l; give(); } });
@@ -704,6 +737,7 @@ public class Main extends Activity {
 
     private void note(String head, String text, String press, Runnable go) {
         unnote();
+        unscan();
         linking = false;
         page = new Page(this, head, text, press, go);
         root.addView(note = page.view, update == null || !update.showing() ? -1 : root.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
@@ -724,6 +758,7 @@ public class Main extends Activity {
     // ---- back closes the photo or the menu first; from the camera itself it leaves the app ----
     @Override
     public void onBackPressed() {
+        if (scan != null && !update.showing()) { unscan(); return; }
         if (full != null) { if (fullEnd != null) fullEnd.onCustomViewHidden(); return; }
         if (web != null && note == null && !update.showing() && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
@@ -734,10 +769,11 @@ public class Main extends Activity {
     protected void onStart() { super.onStart(); if (web != null) web.onResume(); update.look(); }
 
     @Override
-    protected void onStop() { if (web != null) web.onPause(); super.onStop(); }
+    protected void onStop() { unscan(); if (web != null) web.onPause(); super.onStop(); }
 
     @Override
     protected void onDestroy() {
+        unscan();
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
         disk.shutdown();
         update.close();

@@ -14,6 +14,8 @@ async function press(re, tries = 8) {
 const top = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/) || [''])[0];
 let sock, id = 0; const wait = {};
 async function page() {
+  // the virtual phone's Google services sometimes restart and Android then closes every app that used their fonts: open it again. A crash of the app itself still counts
+  try { sh(`pidof ${PK}`); } catch { const c = adb('logcat', '-d', '-b', 'crash').toString(); if (c.includes(PK)) throw new Error('the app crashed: ' + c.slice(-1500)); console.log('Android had closed the app, opened again'); sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(4); }
   const pid = sh(`pidof ${PK}`).trim(); adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
   const L = await (await fetch('http://127.0.0.1:9333/json')).json(), t = L.find(p => p.type === 'page');
   sock?.close(); sock = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { sock.onopen = a; sock.onerror = b; });
@@ -29,10 +31,10 @@ const saved = () => sh('ls /sdcard/Download/ 2>/dev/null').split(/\s+/).filter(f
 
 const cdp = (method, params) => sock.send(JSON.stringify({ id: ++id, method, params }));
 // a made-up purchase Sheet: nothing of the test reaches the real one, and no real link is used
-const LINK = 'AKfycbTESTTESTTESTTESTTEST.' + 'ab12'.repeat(8), LINK2 = 'AKfycbOTHEROTHEROTHER.' + 'cd34'.repeat(8); let refuse = '', side = TEAM;
+const LINK = 'AKfycbTESTTESTTESTTESTTEST.' + 'ab12'.repeat(8), LINK2 = 'AKfycbOTHEROTHEROTHER.' + 'cd34'.repeat(8); let refuse = '', side = TEAM, heard = () => { };
 const day = new Date(Date.now() + 198e5).toISOString().slice(0, 10);
 function sheet(p) {
-  const u = new URL(p.request.url); let b = {}; try { b = JSON.parse(p.request.postData || '{}'); } catch { } let o = { ok: false };
+  const u = new URL(p.request.url); let b = {}; try { b = JSON.parse(p.request.postData || '{}'); } catch { } let o = { ok: false }; heard(b);
   if (u.searchParams.get('p')) o = refuse || !(u.pathname.includes(LINK.split('.')[0]) && b.tok === LINK.split('.')[1]) ? { ok: false, error: refuse || 'bad link' } : b.action === 'list' ? { ok: true, side, view: 1, many: 1, qc: 1, set: { pl: [] }, today: day, from: '2026-12-01', start: '2026-12-01', all: 2, names: { hw: ['TESTER'], qp: ['TESTER'] }, note: '', rows: ['901', '902'].map((s, i) => ({ s, d: day, mr: 'MR' + s, sup: 'TEST SUPPLIER ' + (i + 1), q: String(5 + i), t: '10:2' + i + ':00', rp: 'TESTER', v: side === 'q' ? { qd: '', qt: '', qp: '', qs: '', st: '', nt: '' } : { hd: '', ht: '', hw: '', cm: '' } })) }
     : b.action === 'items' ? { ok: true, one: '', from: '2026-12-01', I: { 901: [['1', 'CODE1', 'TEST PHONE 8GB 128GB', 5]], 902: [['2', 'CODE2', 'TEST CABLE', 6]] }, K: {}, at: Date.now() } : { ok: true, side };
   cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(o)).toString('base64') });
@@ -45,6 +47,13 @@ async function team() {
   ok('first start asks for the link', first);
   const part = process.env.PART || 'link photo update';
   if (part.includes('link')) { await press(/^Paste the link$/); await nap(2); ok('without a copied link nothing happens', /Open your link once/.test(ui())); }
+  if (part.includes('scan')) {      // the virtual phone's camera looks at test/qr.png: the made-up link the way the Sheet shows it, with a one-time ticket
+    let sent = ''; heard = b => { if (b.t) sent = b.t; };
+    shot('55-choices'); await press(/^Scan QR code$/); console.log('asked:', await press(/^(While using the app|Only this time)$/i, 5)); await nap(3); shot('56-scan'); ok('the scan goes on to the page', await sees(/MR901|Purchase list|Reload the list/, 25) && !/Point the camera/.test(ui())); await nap(3); shot('57-after-scan'); await page(); ok('the scanned link is the right one', await js(`localStorage.gwq_link==='${LINK}'`)); ok('the ticket was handed to the page', await js(`(localStorage.gwq_tk||'').indexOf('0f3c0f3c')>0||location.href.indexOf('0f3c0f3c')>0`) || sent); ok('the list is there', await again());
+    sh(`am force-stop ${PK}`); await start(); ok('still signed in after closing', await again());
+    sh(`am start -a in.gowelmart.CHANGE_LINK -n ${ACT}`); await nap(2); await press(/^Scan QR code$/); await nap(1); sh('input keyevent BACK'); await nap(2); shot('58-back'); console.log('after back:', /Point the camera/.test(ui()) ? 'still scanning' : 'closed');
+    sh(`pm revoke ${PK} android.permission.CAMERA`); await nap(1); return;
+  }
   await view(LINK); ok('link from the download page: asks no more', !/Open your link once/.test(ui())); ok('the list is there', await again()); shot('41-list');
   if (part.includes('link')) {
   ok('page knows the app', await js(`navigator.standalone===true&&document.getElementById('ins').hidden`)); console.log('light / dark:', await js(`document.documentElement.dataset.theme`));
@@ -81,10 +90,10 @@ async function team() {
   }
   // the update keeps the link
   if (process.env.NEWER && part.includes('update')) {
-    const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(process.env.NEWER, `${www}/app.apk`); fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 2, min: 2, name: '1.1', apk: 'app.apk', sha256: X('sha256sum', [process.env.NEWER]).toString().slice(0, 64) }));
+    const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(process.env.NEWER, `${www}/app.apk`); fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 99, min: 99, name: '1.1', apk: 'app.apk', sha256: X('sha256sum', [process.env.NEWER]).toString().slice(0, 64) }));
     const http = await import('node:http'), srv = http.createServer((q, a) => { try { const b = fs.readFileSync(www + '/' + q.url.split('?')[0].replace(/[^a-z.]/g, '')); a.writeHead(200, { 'Content-Length': b.length }); a.end(b); } catch { a.writeHead(404); a.end(); } }).listen(8000);
     sh(`am force-stop ${PK}`); await start(); ok('update is asked for', await sees(/Update needed/)); shot('53-update'); await press(/^Update now$/); if (await sees(/One switch first/, 6)) { await press(/^Open the switch$/); await nap(3); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK'); await nap(2); if (/Update now/.test(ui())) await press(/^Update now$/); }
-    console.log('Android asked:', (await press(/^(Update|Install)$/i, 5)) || 'nothing'); for (let i = 0; i < 20 && code() !== 2; i++) await nap(1); ok('updated', code() === 2, 'version ' + code()); await start(); ok('still signed in after the update', !/Open your link once|Update needed/.test(ui()) && await again()); shot('54-after'); srv.close();
+    console.log('Android asked:', (await press(/^(Update|Install)$/i, 5)) || 'nothing'); for (let i = 0; i < 20 && code() !== 99; i++) await nap(1); ok('updated', code() === 99, 'version ' + code()); await start(); ok('still signed in after the update', !/Open your link once|Update needed/.test(ui()) && await again()); shot('54-after'); srv.close();
   }
 }
 async function main() {
@@ -139,7 +148,7 @@ async function main() {
 const code = () => +(sh(`dumpsys package ${PK}`).match(/versionCode=(\d+)/) || [])[1], sees = async (re, s = 20) => { for (; s-- > 0;) { if (re.test(ui())) return true; await nap(1); } return false; };
 async function update() {
   const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(newer, `${www}/app.apk`);
-  const sum = X('sha256sum', [newer]).toString().slice(0, 64), put = o => fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 2, min: 2, name: '1.1', apk: 'app.apk', sha256: sum, ...o }));
+  const sum = X('sha256sum', [newer]).toString().slice(0, 64), put = o => fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 99, min: 99, name: '1.1', apk: 'app.apk', sha256: sum, ...o }));
   const http = await import('node:http'); const srv = http.createServer((q, a) => { try { const b = fs.readFileSync(www + '/' + q.url.split('?')[0].replace(/[^a-z.]/g, '')); console.log('  site:', q.url.split('?')[0]); a.writeHead(200, { 'Content-Length': b.length }); a.end(b); } catch { a.writeHead(404); a.end(); } }).listen(8000);
   const open = async () => { sh(`am force-stop ${PK}`); sh(`am start -n ${ACT}`); await nap(4); };
   adb('install', '-r', apk); for (const p of ['CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) sh(`pm grant ${PK} android.permission.${p}`);
@@ -150,8 +159,8 @@ async function update() {
   put({ sha256: '0'.repeat(64) }); await open(); ok('needed update covers the camera', await sees(/Update needed/) && !/Later/.test(ui())); shot('21-needed'); sh('input keyevent BACK'); await nap(2); sh(`am start -n ${ACT}`); await nap(2); ok('back does not get past it', /Update needed/.test(ui()));
   await press(/^Update now$/); ok('asks for the switch', await sees(/One switch first/)); shot('22-switch'); await press(/^Open the switch$/); await nap(3); shot('23-setting'); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK');
   ok('wrong file is refused', await sees(/The update did not work/)); shot('24-refused'); await press(/^Go on without it for now$/); await nap(1); ok('then the camera can be used', !/did not work/.test(ui()) && code() === 1);
-  put({}); await open(); await sees(/Update needed/); await press(/^Update now$/); await nap(4); shot('25-installing'); const q = await press(/^(Update|Install)$/i, 6); console.log('Android asked:', q || 'nothing'); for (let i = 0; i < 20 && code() !== 2; i++) await nap(1); await nap(2); shot('26-after');
-  ok('updated to version 2', code() === 2, 'version ' + code()); await open(); await nap(5); ok('no question any more', !/Update needed|New version/.test(ui())); if (oldW) { srv.close(); return; } await page(); ok('settings kept', await js(`localStorage.getItem('test-kept')==='yes'`)); await tap('#th'); await nap(2); shot('27-kept'); ok('photo kept', await js(`!document.getElementById('vw').hidden && document.querySelectorAll('#row button').length===1`));
+  put({}); await open(); await sees(/Update needed/); await press(/^Update now$/); await nap(4); shot('25-installing'); const q = await press(/^(Update|Install)$/i, 6); console.log('Android asked:', q || 'nothing'); for (let i = 0; i < 20 && code() !== 99; i++) await nap(1); await nap(2); shot('26-after');
+  ok('updated to the newer version', code() === 99, 'version ' + code()); await open(); await nap(5); ok('no question any more', !/Update needed|New version/.test(ui())); if (oldW) { srv.close(); return; } await page(); ok('settings kept', await js(`localStorage.getItem('test-kept')==='yes'`)); await tap('#th'); await nap(2); shot('27-kept'); ok('photo kept', await js(`!document.getElementById('vw').hidden && document.querySelectorAll('#row button').length===1`));
   srv.close();
 }
 // how the position behaves on a first start, three times
