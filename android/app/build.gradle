@@ -21,9 +21,9 @@ android {
         }
         def qc = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/'
         camera { one(it, 'in.gowelmart.gpscamera', '1', '1.0', '/camera/', 'camera/app/', '') }
-        purchase { one(it, 'in.gowelmart.purchase', '2', '1.1', qc, 'camera/purchase/', 'p') }
+        purchase { one(it, 'in.gowelmart.purchase', '3', '1.2', qc, 'camera/purchase/', 'p') }
         stock { one(it, 'in.gowelmart.stock', '1', '1.0', '/gowelmart.github.io-gowelmart-smartphone-status-/', 'camera/stock/', 's') }
-        warehouse { one(it, 'in.gowelmart.warehouse', '2', '1.1', qc, 'camera/warehouse/', 'q') }
+        warehouse { one(it, 'in.gowelmart.warehouse', '3', '1.2', qc, 'camera/warehouse/', 'q') }
     }
     sourceSets {
         purchase { res.srcDirs += 'src/link/res' }
