@@ -122,7 +122,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function gpsOff(){ if (gw!==null) navigator.geolocation.clearWatch(gw); gw = null; }
   // ---- location off or not allowed: a card asks for it at once. The question itself is always the browser's or the phone's own; after a tap the phone can also offer to switch location on (Chrome does that only after a tap).
   // Newer Chrome has its own location button, which can also undo an earlier "Block": then that one is used
-  var lcK = '', lcS = '', lcN = 0, lcT = 0, lcF = 0, OWN = 'HTMLGeolocationElement' in window;
+  var lcK = '', lcS = '', lcN = 0, lcT = 0, lcF = 0, OWN = 'HTMLGeolocationElement' in window && (!IN || 'HTMLGeolocationElement' in parent);      // the Android apps take it out of the main page, because it does nothing there
   function gpsAgain(){ gpsOff(); gs = ''; GP = []; gpsOn(); live(); }
   function lcAsk(then){ if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name:'geolocation' }).then(function(p){ then(p.state); }, function(){ then(''); }); else then(''); }
   function loc(){
