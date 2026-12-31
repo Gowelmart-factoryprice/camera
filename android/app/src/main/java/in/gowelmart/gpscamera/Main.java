@@ -101,7 +101,8 @@ public class Main extends Activity {
         if (SITE) {
             // the page that was open when Android closed the app; only its address is kept, the numbers are always read anew
             String u = b == null ? null : b.getString("at");
-            web.loadUrl(u != null && inside(Uri.parse(u)) ? u : HOME);
+            first = u != null && inside(Uri.parse(u)) ? u : HOME;
+            again();
         } else if (!TEAM) need(join(PLACE, Manifest.permission.CAMERA), ok -> { if (web != null) web.loadUrl(HOME); });
         else {
             // the photo that was taken when Android closed this app to make room for the phone's camera
@@ -802,7 +803,59 @@ public class Main extends Activity {
         }
     }
 
-    private void again() { if (TEAM) home(); else if (SITE && web.getUrl() != null) web.reload(); else web.loadUrl(HOME); }
+    private void again() {
+        if (TEAM) home();
+        else if (!SITE) web.loadUrl(HOME);
+        else if (!net()) offline();      // the browser part could still have the page of a moment ago: old stock is never shown as if it were new
+        else if (web.getUrl() != null) web.reload();
+        else web.loadUrl(first);
+    }
+
+    private void offline() {
+        note("No internet", "The stock numbers always come fresh from the site. It goes on by itself when the internet is there.", "Try again", this::again);
+        View n = note;
+        n.postDelayed(() -> { if (note == n && web != null) again(); }, 4000);
+    }
+
+    // ---- the stock site: is there a connection? Lost while a page is open: a line at the bottom says that the numbers can be old ----
+    private String first = HOME;
+    private android.widget.TextView lost;
+    private android.net.ConnectivityManager.NetworkCallback line;
+
+    @SuppressLint("MissingPermission")      // only the stock app asks, and has the permission
+    private boolean net() { return getSystemService(android.net.ConnectivityManager.class).getActiveNetwork() != null; }
+
+    private void lost() {
+        boolean show = !net() && note == null && web != null;
+        if (show == (lost != null)) return;
+        if (!show) { root.removeView(lost); lost = null; return; }
+        int p = Math.round(12 * getResources().getDisplayMetrics().density);
+        lost = new android.widget.TextView(this);
+        lost.setText("No internet. These numbers can be old.");
+        lost.setTextSize(15);
+        lost.setTextColor(0xff422006);
+        lost.setBackgroundColor(0xfffcd34d);
+        lost.setGravity(android.view.Gravity.CENTER);
+        lost.setPadding(p, p, p, p);
+        root.addView(lost, 1, new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM));
+    }
+
+    @SuppressLint("MissingPermission")
+    private void watch(boolean on) {
+        android.net.ConnectivityManager m = getSystemService(android.net.ConnectivityManager.class);
+        try {
+            if (!on) { if (line != null) m.unregisterNetworkCallback(line); line = null; return; }
+            // changing from Wi-Fi to mobile data has a short gap: that is not told
+            root.postDelayed(this::lost, 1500);
+            if (line != null) return;
+            m.registerDefaultNetworkCallback(line = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(android.net.Network n) { root.postDelayed(Main.this::lost, 300); }
+                @Override
+                public void onLost(android.net.Network n) { root.postDelayed(Main.this::lost, 2500); }
+            });
+        } catch (RuntimeException e) { line = null; }
+    }
 
     // a page about the link stays in front of the web page behind it
     private boolean asking() { return note != null && linking; }
@@ -848,10 +901,10 @@ public class Main extends Activity {
 
     // the page itself stops camera and GPS when it is hidden
     @Override
-    protected void onStart() { super.onStart(); if (web != null) web.onResume(); update.look(); }
+    protected void onStart() { super.onStart(); if (web != null) web.onResume(); update.look(); if (SITE) watch(true); }
 
     @Override
-    protected void onStop() { unscan(); if (web != null) web.onPause(); super.onStop(); }
+    protected void onStop() { unscan(); if (SITE) watch(false); if (web != null) web.onPause(); super.onStop(); }
 
     @Override
     protected void onDestroy() {
