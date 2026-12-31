@@ -5,13 +5,21 @@
 *{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e6edf7;font:16px/1.5 system-ui,sans-serif}main{max-width:480px;margin:0 auto;padding:32px 20px 48px}
 .top{display:flex;align-items:center;gap:14px}img{width:64px;height:64px;border-radius:14px}h1{font-size:22px;line-height:1.25;margin:0}p{margin:14px 0;color:#b6c2d4}
 a.go{display:block;margin:22px 0 6px;padding:16px;border-radius:14px;background:#0f766e;color:#fff;font-weight:700;font-size:18px;text-align:center;text-decoration:none}a.go:focus-visible{outline:3px solid #5eead4;outline-offset:3px}
-small{display:block;text-align:center;color:#94a3b8;font-size:14px}h2{font-size:17px;margin:30px 0 4px}ol{margin:0;padding-left:24px}li{margin:10px 0}b{color:#fff}#ip{background:#3b2a07;color:#fde68a;border-radius:12px;padding:12px 14px}a{color:#5eead4}
+small{display:block;text-align:center;color:#94a3b8;font-size:14px}h2{font-size:17px;margin:30px 0 4px}ol{margin:0;padding-left:24px}li{margin:10px 0}b{color:#fff}a{color:#5eead4}
 #pc{display:none}#pc img{display:block;width:232px;height:auto;border-radius:12px;margin:14px 0}@media(min-width:760px){#pc{display:block}}#sh{display:block;width:100%;min-height:50px;margin-top:10px;border:1px solid #334155;border-radius:14px;background:none;color:#e6edf7;font:600 16px system-ui,sans-serif}#sh:focus-visible{outline:3px solid #5eead4}
+
+/* one part for Android, one for the iPhone; the script opens the part of this phone and puts it first */
+#ps{display:flex;flex-direction:column}.ph{border:1px solid #26334a;border-radius:18px;background:#111a2b;margin:18px 0 0;padding:0 18px}.ph>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:60px;font-size:20px;font-weight:700;color:#fff}.ph>summary::-webkit-details-marker{display:none}.ph>summary:after{content:"Show";font-size:15px;font-weight:600;color:#5eead4}.ph[open]>summary:after{content:"Hide";color:#94a3b8}.ph[open]{padding-bottom:18px}.ph>summary:focus-visible{outline:3px solid #5eead4;border-radius:18px}.ph>h3{font-size:17px;margin:22px 0 4px}.ph>:nth-child(2){margin-top:0}
+.st{list-style:none;padding:0;margin:0;counter-reset:s}.st>li{counter-increment:s;position:relative;padding:0 0 0 44px;margin:20px 0}.st>li:before{content:counter(s);position:absolute;left:0;top:-3px;width:30px;height:30px;border-radius:50%;background:#e6edf7;color:#0b1220;font:700 16px/30px system-ui,sans-serif;text-align:center}.st small{text-align:left;margin-top:4px;color:#a9b6c9}
+.pc{display:flex;align-items:center;gap:10px;background:#f2f2f7;color:#111;border-radius:12px;padding:9px 12px;margin:10px 0 0;font-size:16px;min-height:46px}.pc span{flex:1}.pc svg{flex:none;width:26px;height:26px;fill:none;stroke:#007aff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.pc i{flex:none;width:46px;height:28px;border-radius:14px;background:#34c759;position:relative}.pc i:after{content:"";position:absolute;right:2px;top:2px;width:24px;height:24px;border-radius:50%;background:#fff}.pc em{font-style:normal;font-weight:700;color:#007aff}.pc.sm{display:inline-flex;margin-right:8px}
+.no{background:#3b2a07;color:#fde68a;border-radius:12px;padding:12px 14px}ul{margin:6px 0 0;padding-left:20px}ul li{margin:6px 0}[hidden]{display:none!important}
 </style></head><body><main>
 <div class="top"><img src="../logo-192.png" alt=""><h1>GoWelMart GPS Camera</h1></div>
-<p id="ip" hidden>This file is only for Android phones. On an iPhone or a computer <a href="../">open the camera here</a>.</p>
+<p>For Android phones and iPhones. Follow the part for your phone.</p>
+<div id="ps">
+<details class="ph" id="and" open><summary>Android phone</summary>
 <a class="go" href="GoWelMart-GPS-Camera.apk" download>Download the app</a><small>For phones with Android 7 or newer. Version 1.0</small>
-<h2>Install it</h2>
+<h3>Install it</h3>
 <ol>
 <li>Tap <b>Download the app</b>. If Chrome says the file might be harmful, tap <b>Download anyway</b>.</li>
 <li>Tap <b>Open</b> when it is ready (or open it from Downloads).</li>
@@ -20,10 +28,32 @@ small{display:block;text-align:center;color:#94a3b8;font-size:14px}h2{font-size:
 <li>Open the app and allow <b>Camera</b> and <b>Location</b> (choose <b>Precise</b> and <b>While using the app</b>).</li>
 </ol>
 <p>The warnings come because the app is not from the Play Store.</p>
+</details>
+<details class="ph" id="iph"><summary>iPhone</summary>
+<p>On an iPhone nothing is downloaded. You put an icon on the Home Screen, and it opens like an app.</p>
+<div id="sf" class="no" hidden>This page is not open in Safari. Tap <b>Copy the link</b> below, open <b>Safari</b> (the blue compass), and paste it there.</div>
+<ol class="st">
+<li>Open the camera page in <b>Safari</b>.<a class="go" href="../">Open the camera</a><small>Allow <b>Camera</b> and <b>Location</b>. Steps 2 to 4 are done on that page, so read them first.</small></li>
+<li>Tap the <b>Share</b> button of Safari.<div class="pc sm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H6v12h12V9h-2M12 15V3M8.5 6.5 12 3l3.5 3.5"/></svg><span>Share</span></div><small>You don't see it? First tap the button beside the address at the bottom, then <b>Share</b>. It looks like one of these:</small><div class="pc sm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg></div><div class="pc sm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg></div></li>
+<li>Tap <b>Add to Home Screen</b>.<div class="pc"><span>Add to Home Screen</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></div><small>You don't see it? Scroll down, or tap <b>View More</b>.</small></li>
+<li>Leave <b>Open as Web App</b> switched on and tap <b>Add</b> at the top.<div class="pc"><span>Open as Web App</span><i></i></div><small>An older iPhone does not show this switch. Just tap Add.</small></li>
+<li>Open <b>GoWelMart GPS Camera</b> from the Home Screen. Allow the <b>Camera</b> and the <b>Location</b> when it asks.</li>
+</ol>
+<h3>Good to know on an iPhone</h3>
+<ul>
+<li>It is always up to date. There is nothing to update.</li>
+<li>Photos are not saved by themselves. Open the photo, tap <b>Share</b>, then <b>Save Image</b>.</li>
+<li>To send to Signal, the iPhone shows its share list. Pick <b>Signal</b> there.</li>
+<li>The iPhone may ask again for the camera and the location. Tap <b>Allow</b>.</li>
+<li>Photos from Safari are not in the icon's app. It has its own memory.</li>
+</ul>
+</details>
+</div>
 <h2>Give it to another phone</h2>
 <p>Send this page's link. It always has the newest version.</p>
 <button id="sh" type="button">Copy the link</button>
 <div id="pc"><p>Or point the phone's camera at this code:</p><img src="qr.svg" alt="QR code of this page"></div>
-</main><script>if (!/Android/.test(navigator.userAgent)) document.getElementById('ip').hidden = false;
+</main><script>var U = navigator.userAgent, D = document, ios = /iPhone|iPad|iPod/.test(U) || /Macintosh/.test(U) && navigator.maxTouchPoints > 1, A = D.getElementById('and'), I = D.getElementById('iph');
+if (ios) { A.parentNode.insertBefore(I, A); I.open = true; A.open = false; D.getElementById('sf').hidden = /Safari\//.test(U) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA|DuckDuckGo|YaBrowser|Brave/.test(U); } else if (!/Android/.test(U)) I.open = true;
 (function(){ var b = document.getElementById('sh'), u = 'https://gowelmart-factoryprice.github.io/camera/app/';
 b.onclick = function(){ navigator.clipboard.writeText(u).then(function(){ b.textContent = 'Link copied'; setTimeout(function(){ b.textContent = 'Copy the link'; }, 2500); }, function(){ prompt('Copy this link', u); }); }; })();</script></body></html>
