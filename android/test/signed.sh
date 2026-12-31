@@ -17,4 +17,5 @@ one purchase/GoWelMart-Purchase.apk in.gowelmart.purchase 'Open your link once' 
 one warehouse/GoWelMart-Warehouse.apk in.gowelmart.warehouse 'Open your link once' || bad=1
 # only once the install pages are live
 if curl -fso /dev/null https://gowelmart-factoryprice.github.io/camera/warehouse/; then for a in purchase warehouse; do node android/test/connect.mjs $a || bad=1; adb exec-out screencap -p > signed/connect-$a.png; done; fi
+for a in purchase warehouse; do node android/test/live-update.mjs $a 94dab7bfd9e7de2f2cd87b29286ecccfe1a247e6 || bad=1; adb exec-out screencap -p > signed/update-$a.png; done
 adb logcat -d -t 4000 > signed/log.txt; echo "result $bad"; exit $bad

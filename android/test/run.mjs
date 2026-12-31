@@ -17,7 +17,7 @@ async function page() {
   // the virtual phone's Google services sometimes restart and Android then closes every app that used their fonts: open it again. A crash of the app itself still counts
   try { sh(`pidof ${PK}`); } catch { const c = adb('logcat', '-d', '-b', 'crash').toString(); if (c.includes(PK)) throw new Error('the app crashed: ' + c.slice(-1500)); console.log('Android had closed the app, opened again'); sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(4); }
   const pid = sh(`pidof ${PK}`).trim(); adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
-  const L = await (await fetch('http://127.0.0.1:9333/json')).json(), t = L.find(p => p.type === 'page');
+  let t; for (let i = 0; i < 10 && !t; i++) { try { t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); } catch { } if (!t) await nap(2); }      // a slow virtual phone is not ready at once
   sock?.close(); sock = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { sock.onopen = a; sock.onerror = b; });
   sock.onmessage = e => { const m = JSON.parse(e.data); if (m.method === 'Fetch.requestPaused') sheet(m.params); if (wait[m.id]) wait[m.id](m); };
   if (TEAM) cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://script.google.com/*' }] });
