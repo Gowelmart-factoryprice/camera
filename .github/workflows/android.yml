@@ -84,5 +84,5 @@ jobs:
         with: { path: all }
       - run: |
           (cd all && zip -qr ../build.zip .)
-          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^android-build' | while read t; do gh release delete "$t" --yes; done || true
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^android-build' | tail -n +4 | while read t; do gh release delete "$t" --yes; done || true
           gh release create android-build-${{ github.run_id }} build.zip --draft --title "Android build ${{ github.run_number }} (unsigned, for the maintainer)" --notes "Commit ${{ github.sha }}. Tests on the virtual phone: ${{ needs.phone.result }}."
