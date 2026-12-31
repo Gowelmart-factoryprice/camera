@@ -97,7 +97,7 @@ final class Update {
         if (!now && day.equals(me.getPreferences(Context.MODE_PRIVATE).getString("later", ""))) return;
         next = o;
         must = now;
-        show(now ? "Update needed" : "New version", "Version " + o.optString("name") + " is ready." + (now ? " It is needed to go on." : "") + " " + (BuildConfig.TEAM.isEmpty() ? "Your photos and settings stay." : "You stay signed in.") + "", "Update now", this::start);
+        show(now ? "Update needed" : "New version", "Version " + o.optString("name") + " is ready." + (now ? " It is needed to go on." : "") + " " + (BuildConfig.TEAM.isEmpty() ? "Your photos and settings stay." : Main.SITE ? "Your settings stay." : "You stay signed in.") + "", "Update now", this::start);
         if (!now) page.second("Later", () -> { me.getPreferences(Context.MODE_PRIVATE).edit().putString("later", day).apply(); hide(); });
     }
 

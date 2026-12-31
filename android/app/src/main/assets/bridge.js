@@ -1,8 +1,10 @@
 // Runs before the camera page's own code, only inside the Android app. It gives the page what a WebView lacks: sharing files, saving to Downloads, clipboard, keeping the screen on.
 (function () {
-  var B = window.GWNative, N = navigator; if (!B || window.top !== window) return;
+  var B = window.GWNative, N = navigator, SITE = window.GWTEAM === 's', UP = null;
+  // the main site shows its pages in a frame while it is in full screen: the frame uses the first page's way to the app
+  if (window.top !== window) { try { UP = SITE && window.top.GWBR; } catch (e) { } if (!UP) return; } else if (!B) return;
   var n = 0, W = {}, line = Promise.resolve(), PART = 768 * 1024;
-  B.onmessage = function (e) { var m = JSON.parse(e.data), w = W[m.id]; if (!w) return; delete W[m.id]; if (m.ok) w[0](m); else { var x = new Error(m.error || 'failed'); w[1](x); } };
+  if (!UP) B.onmessage = function (e) { var m = JSON.parse(e.data), w = W[m.id]; if (!w) return; delete W[m.id]; if (m.ok) w[0](m); else { var x = new Error(m.error || 'failed'); w[1](x); } };
   function call(o) { return new Promise(function (ok, no) { o.id = ++n; W[o.id] = [ok, no]; B.postMessage(JSON.stringify(o)); }); }
   function def(o, k, v) { try { Object.defineProperty(o, k, { value: v, configurable: true, writable: true }); } catch (e) { } }
   function b64(b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(b); }); }
@@ -18,6 +20,7 @@
     };
     var r = line.then(go); line = r.catch(function () { }); return r;
   }
+  if (UP) { call = UP.call; hand = UP.hand; } else if (SITE) window.GWBR = { call: call, hand: hand };
   function files(o) { return o && o.files ? [].slice.call(o.files) : []; }
   def(N, 'canShare', function (o) { return !!o && (files(o).length > 0 || !!(o.text || o.url || o.title)); });
   def(N, 'share', function (o) {
@@ -26,16 +29,38 @@
   });
   var click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
-    if (!this.hasAttribute('download') || !/^blob:/.test(this.href)) return click.call(this);
-    var name = this.download || 'photo.jpg';
-    fetch(this.href).then(function (r) { return r.blob(); }).then(function (b) { return hand(b, name); }).then(function (f) { return call({ do: 'save', f: f }); }).catch(function () { call({ do: 'say', text: 'Could not save. Is the phone full?' }); });
+    if (!keep(this)) return click.call(this);
   };
+  function keep(a) {
+    if (!a.hasAttribute('download') || !(SITE ? /^(blob:|data:|https:\/\/gowelmart-factoryprice\.github\.io\/)/ : /^blob:/).test(a.href)) return false;
+    var name = a.download || (SITE && a.href.split(/[?#]/)[0].split('/').pop()) || 'photo.jpg';
+    fetch(a.href).then(function (r) { return r.blob(); }).then(function (b) { return hand(b, name); }).then(function (f) { return call({ do: 'save', f: f }); }).catch(function () { call({ do: 'say', text: 'Could not save. Is the phone full?' }); });
+    return true;
+  }
   var clip = { writeText: function (t) { return call({ do: 'copy', text: String(t) }).then(function () { }); } };
   if (N.clipboard) def(N.clipboard, 'writeText', clip.writeText); else def(N, 'clipboard', clip);
   if (!N.wakeLock) def(N, 'wakeLock', { request: function () { return call({ do: 'awake', on: true }).then(function () { return { release: function () { return call({ do: 'awake', on: false }).then(function () { }); }, addEventListener: function () { } }; }); } });
   // the page then knows that it is an installed app: no "Install as app", the right help texts
   def(N, 'standalone', true);
-  if (window.GWTEAM) {
+  if (SITE) {
+    // a link that is tapped, and scripts that send the tap themselves
+    document.addEventListener('click', function (e) { var a = e.target && e.target.closest && e.target.closest('a[download]'); if (a && !e.defaultPrevented && keep(a)) e.preventDefault(); });
+    // the menu then offers "Reload page" in place of "Install as app"
+    var mm = window.matchMedia; window.matchMedia = function (q) { return mm.call(window, /^\s*\(display-mode:\s*standalone\)\s*$/.test(q) ? 'all' : q); };
+    // there are no tabs: a page of this site opens here, another one outside, and an empty window (the printed order) goes to the phone's print window
+    window.open = function (u) {
+      if (u) { var a = document.createElement('a'); a.href = u; click.call(a); return window; }
+      var t = '', w = { closed: false, focus: function () { }, blur: function () { }, close: function () { w.closed = true; }, print: function () { call({ do: 'print', html: t, title: (t.match(/<title>([^<]*)/) || [])[1] || 'GoWelMart' }); } };
+      w.document = { write: function (s) { t += s; }, writeln: function (s) { t += s + '\n'; }, open: function () { t = ''; }, close: function () { }, title: '' }; return w;
+    };
+    window.print = function () { call({ do: 'print', title: document.title }); };
+    // light or dark, chosen on the page
+    var bar = '', look = function () {
+      var m = document.querySelector('meta[name=theme-color]'), c = m && m.content || document.body && getComputedStyle(document.body).backgroundColor || '', p = c.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+      if (p) c = '#' + p.slice(1).map(function (x) { return ('0' + (+x).toString(16)).slice(-2); }).join(''); if (/^#[0-9a-f]{6}$/i.test(c) && c !== bar) { bar = c; call({ do: 'bar', c: c }); }
+    };
+    if (!UP) document.addEventListener('DOMContentLoaded', function () { look(); new MutationObserver(function () { setTimeout(look, 0); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); });
+  } else if (window.GWTEAM) {
     // the page asks first whether the location is allowed
     if (!N.permissions) def(N, 'permissions', {});
     var query = N.permissions.query && N.permissions.query.bind(N.permissions);

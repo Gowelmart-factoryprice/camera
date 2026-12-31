@@ -1,7 +1,7 @@
 #!/bin/sh
 # Signs an unsigned release APK that the "Android app" workflow built and writes the version.json beside it. The key is outside this public repository.
 # Usage: android/sign.sh <unsigned.apk> <folder with gowelmart.p12 and password.txt> <min>
-# The app's own id decides where it goes: app/ (camera), purchase/ or warehouse/.
+# The app's own id decides where it goes: app/ (camera), purchase/, warehouse/ or stock/.
 # min = the oldest versionCode that may still be used: the new versionCode = everybody must update; an older one = the update is only offered.
 # Needs apksigner, zipalign and aapt (Ubuntu: apt-get install apksigner zipalign aapt)
 set -e
@@ -10,6 +10,7 @@ case "$B" in
   *"'in.gowelmart.gpscamera'"*) A="$R/app"; F=GoWelMart-GPS-Camera.apk;;
   *"'in.gowelmart.purchase'"*) A="$R/purchase"; F=GoWelMart-Purchase.apk;;
   *"'in.gowelmart.warehouse'"*) A="$R/warehouse"; F=GoWelMart-Warehouse.apk;;
+  *"'in.gowelmart.stock'"*) A="$R/stock"; F=GoWelMart-Stock-Reports.apk;;
   *) echo "unknown app"; exit 1;;
 esac
 O="$A/$F"; C="$(echo "$B" | sed "s/.*versionCode='\([0-9]*\)'.*/\1/")"; N="$(echo "$B" | sed "s/.*versionName='\([^']*\)'.*/\1/")"

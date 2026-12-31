@@ -1,7 +1,7 @@
 // Drives the debug build on an emulator, against the live page. Usage: node run.mjs <app.apk> <folder for screenshots> [newer.apk: tests the update instead]
 import { execFileSync as X } from 'node:child_process';
 import fs from 'node:fs';
-const [apk, dir, newer] = process.argv.slice(2), TEAM = process.env.TEAM || '', PK = TEAM ? 'in.gowelmart.' + { p: 'purchase', q: 'warehouse' }[TEAM] : 'in.gowelmart.gpscamera', ACT = PK + '/in.gowelmart.gpscamera.Main', res = [];
+const [apk, dir, newer] = process.argv.slice(2), TEAM = process.env.TEAM || '', PK = TEAM ? 'in.gowelmart.' + { p: 'purchase', q: 'warehouse', s: 'stock' }[TEAM] : 'in.gowelmart.gpscamera', ACT = PK + '/in.gowelmart.gpscamera.Main', res = [];
 fs.mkdirSync(dir, { recursive: true });
 const adb = (...a) => X('adb', a, { maxBuffer: 1e9 }), sh = c => adb('shell', c).toString(), nap = s => new Promise(r => setTimeout(r, s * 1000));
 const shot = n => fs.writeFileSync(`${dir}/${n}.png`, adb('exec-out', 'screencap', '-p'));
@@ -17,16 +17,16 @@ async function page() {
   // the virtual phone's Google services sometimes restart and Android then closes every app that used their fonts: open it again. A crash of the app itself still counts
   try { sh(`pidof ${PK}`); } catch { const c = adb('logcat', '-d', '-b', 'crash').toString(); if (c.includes(PK)) throw new Error('the app crashed: ' + c.slice(-1500)); console.log('Android had closed the app, opened again'); sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(4); }
   const pid = sh(`pidof ${PK}`).trim(); adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
-  let t; for (let i = 0; i < 10 && !t; i++) { try { t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); } catch { } if (!t) await nap(2); }      // a slow virtual phone is not ready at once
+  let t; for (let i = 0; i < 10 && !t; i++) { try { t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page' && !/^(about:blank|data:)/.test(p.url)); } catch { } if (!t) await nap(2); }      // a slow virtual phone is not ready at once
   sock?.close(); sock = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { sock.onopen = a; sock.onerror = b; });
   sock.onmessage = e => { const m = JSON.parse(e.data); if (m.method === 'Fetch.requestPaused') sheet(m.params); if (wait[m.id]) wait[m.id](m); };
-  if (TEAM) cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://script.google.com/*' }] });
+  if (TEAM && TEAM !== 's') cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://script.google.com/*' }] });
   return t.url;
 }
 const js = (e) => new Promise((a, b) => { const n = ++id, t = setTimeout(() => b(new Error('slow: ' + e)), 30000); wait[n] = m => { clearTimeout(t); m.result?.exceptionDetails ? b(new Error(JSON.stringify(m.result.exceptionDetails))) : a(m.result?.result?.value); }; sock.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true, userGesture: true } })); });
 const until = async (e, s = 30) => { for (; s-- > 0;) { if (await js(e)) return true; await nap(1); } return false; };
 // a real finger tap on an element of the page
-async function tap(sel) { const [x, y] = JSON.parse(await js(`(function(){var r=document.querySelector('${sel}').getBoundingClientRect();return JSON.stringify([(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio])})()`)), b = ui().match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/); sh(`input tap ${Math.round(x + (b ? +b[1] : 0))} ${Math.round(y + (b ? +b[2] : 0))}`); }
+async function tap(sel) { await until(`!!document.querySelector('${sel}')`, 15); const [x, y] = JSON.parse(await js(`(function(){var r=document.querySelector('${sel}').getBoundingClientRect();return JSON.stringify([(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio])})()`)), b = ui().match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/); sh(`input tap ${Math.round(x + (b ? +b[1] : 0))} ${Math.round(y + (b ? +b[2] : 0))}`); }
 const saved = () => sh('ls /sdcard/Download/ 2>/dev/null').split(/\s+/).filter(f => /^GoWelMart-/.test(f));
 
 const cdp = (method, params) => sock.send(JSON.stringify({ id: ++id, method, params }));
@@ -95,6 +95,44 @@ async function team() {
     sh(`am force-stop ${PK}`); await start(); ok('update is asked for', await sees(/Update needed/)); shot('53-update'); await press(/^Update now$/); if (await sees(/One switch first/, 6)) { await press(/^Open the switch$/); await nap(3); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK'); await nap(2); if (/Update now/.test(ui())) await press(/^Update now$/); }
     console.log('Android asked:', (await press(/^(Update|Install)$/i, 5)) || 'nothing'); for (let i = 0; i < 20 && code() !== 99; i++) await nap(1); ok('updated', code() === 99, 'version ' + code()); await start(); ok('still signed in after the update', !/Open your link once|Update needed/.test(ui()) && await again()); shot('54-after'); srv.close();
   }
+}
+// the main stock site: only what everybody may see, no password is typed here
+async function stock() {
+  const start = async () => { sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(4); }, here = () => top().includes(PK), root = 'https://gowelmart-factoryprice.github.io/gowelmart.github.io-gowelmart-smartphone-status-/';
+  const open = async p => { await js(`setTimeout(function(){location.href='${root}${p}'},30),1`); await nap(3); await page(); return until(`document.readyState==='complete'&&location.href.indexOf('${root}${p}')===0`, 40); }, dl = () => sh('ls /sdcard/Download/ 2>/dev/null').trim().split('\n').filter(Boolean), saved = async re => { for (let i = 0; i < 15; i++) { if (dl().some(f => re.test(f))) return true; await nap(1); } return false; };
+  const back = async () => { await press(/^(Cancel|Close)$/i, 1); for (let i = 0; i < 4 && !here(); i++) { sh('input keyevent BACK'); await nap(2); } if (!here()) { sh(`am start -n ${ACT}`); await nap(2); } };
+  adb('logcat', '-G', '16M'); adb('install', '-r', apk); await start(); await page(); ok('opens the site at once', await until(`document.readyState==='complete'&&location.href.indexOf('${root}')===0`, 60)); await nap(4); shot('60-start');
+  if ((process.env.PART || '').includes('update')) {
+    await js(`localStorage.setItem('test-kept','yes')`); await nap(2); const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(process.env.NEWER, `${www}/app.apk`); fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 99, min: 99, name: '1.1', apk: 'app.apk', sha256: X('sha256sum', [process.env.NEWER]).toString().slice(0, 64) }));
+    const http = await import('node:http'), srv = http.createServer((q, a) => { try { const b = fs.readFileSync(www + '/' + q.url.split('?')[0].replace(/[^a-z.]/g, '')); a.writeHead(200, { 'Content-Length': b.length }); a.end(b); } catch { a.writeHead(404); a.end(); } }).listen(8000);
+    sh(`am force-stop ${PK}`); await start(); ok('update is asked for', await sees(/Update needed/)); shot('61-update'); await press(/^Update now$/); if (await sees(/One switch first/, 6)) { await press(/^Open the switch$/); await nap(3); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK'); await nap(2); if (/Update now/.test(ui())) await press(/^Update now$/); }
+    await press(/^(Update|Install)$/i, 5); for (let i = 0; i < 20 && code() !== 99; i++) await nap(1); ok('updated', code() === 99, 'version ' + code()); await start(); await page(); ok('settings kept after the update', await until(`localStorage.getItem('test-kept')==='yes'`)); srv.close(); return;
+  }
+  ok('menu: Reload page, no Install', await until(`!!document.getElementById('gwApp')&&document.getElementById('gwApp').textContent==='Reload page'`, 20)); ok('no camera or location is asked', !/permission\.(CAMERA|ACCESS_FINE)/.test(sh(`dumpsys package ${PK}`)));
+  const bad = []; for (const p of ['featurephone/', 'accessories/', 'electronics/', 'factoryprice/', 'fpstock/', 'eol/', 'uncategorized/', 'overview/', 'summary/', 'search/', 'reorder/', 'watchlist/', 'buy/', 'sales/', 'moves/', 'analysis/', 'unbilled/', 'returns/', 'purchaseprv/', 'salesprv/', 'itemlist/', 'emi/']) { const t = Date.now(), y = await open(p); const n = await js(`document.body.innerText.length`); if (!y || n < 150 || !here()) bad.push(p); console.log('  ' + p, y, n, (Date.now() - t) / 1000 + ' s'); if (/overview|buy|search/.test(p)) { await nap(3); shot('62-' + p.replace('/', '')); } } ok('every page opens inside the app', !bad.length, bad.join(' '));
+  // back
+  await open('overview/'); await open('sales/'); sh('input keyevent BACK'); await nap(4); await page(); ok('back goes to the page before', await until(`location.href.indexOf('/overview/')>0`, 15));
+  // dark and light
+  for (const t of ['dark', 'light']) { await js(`document.documentElement.setAttribute('data-theme','${t}'),1`); await nap(2); shot('63-' + t); }
+  // downloads
+  await js(`(function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\\ufeffa,b'],{type:'text/csv'}));a.download='Test (1).csv';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(a.href)},1500)})()`); ok('CSV is in Downloads', await saved(/^Test.*\.csv$/), dl().join(' | '));
+  // EMI: a made-up 3112 file goes in, the Excel file comes out
+  const csv = `${dir}/emi-test.csv`; fs.writeFileSync(csv, 'Sales Report from 01-Dec-2026 to 02-Dec-2026\nS.No,TYPE OF MATERIAL,Bill Remarks,Item Code,IMEI NO 1\n1,M-SMARTPHONE,12345 TEST,1001,860000000000001\n'); adb('push', csv, '/sdcard/Download/emi-test.csv'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await open('emi/');
+  await js(`document.getElementById('pick').click(),1`); await nap(5); shot('64-choose'); ok('choosing a file opens the phone\'s files', !here(), top()); if (!(await press(/emi-test/, 4))) { await press(/Show roots/, 2); await nap(2); await press(/^Downloads$/, 3); await nap(2); shot('64b-downloads'); await press(/emi-test/, 5); } await nap(4); await page(); ok('the Excel file is in Downloads', await saved(/EMI_upload.*\.xlsx$/), dl().join(' | ')); shot('65-emi'); if (!here()) await back();
+  // print and share an order, WhatsApp, other sites
+  await open('overview/'); await js(`(function(){var w=window.open('','_blank');w.document.write('<html><head><title>PO TEST</title></head><body><h1>PURCHASE ORDER</h1></body></html>');w.document.close();setTimeout(function(){w.print()},400)})()`); await nap(8); shot('66-print'); ok('print window', /printspooler/.test(top()), top()); await back(); await page(); ok('the page is still there after printing', await js(`location.href.indexOf('/overview/')>0`));
+  await js(`navigator.share({title:'PO',text:'TEST ORDER'}),1`); await nap(4); ok('share menu', /resolver|Chooser/i.test(top()), top()); await back();
+  await js(`window.open('https://wa.me/?text=TEST','_blank'),1`); await nap(5); ok('WhatsApp opens outside', !here(), top()); await back(); await page(); ok('the page is still there', await js(`location.href.indexOf('/overview/')>0`));
+  await js(`setTimeout(function(){window.QQ=confirm('TEST QUESTION')},50),1`); await nap(3); ok('questions show', /TEST QUESTION/.test(ui())); await press(/^OK$/i); await nap(1); ok('and are answered', await js('window.QQ===true'));
+  // full screen on a wide screen (phone turned, tablet), with a page change and a download inside
+  sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await nap(4); const fs1 = await js(`document.fullscreenEnabled+' '+innerWidth+' '+!!document.getElementById('gwFs')`); console.log('full screen button:', fs1); shot('67-wide');
+  if (await js(`!!document.getElementById('gwFs')&&!document.getElementById('gwFs').hidden`)) { await js(`window.GWFS.toggle(),1`); await nap(3); console.log('Android explains full screen:', await press(/^Got it$/, 3)); await nap(1); shot('68-full'); ok('full screen', await js(`!!document.fullscreenElement`)); await js(`GWFS.go('${root}sales/'),1`); await nap(10); shot('69-full-next'); const fr = await js(`!!document.querySelector('iframe[name=gwfs]')&&!!document.fullscreenElement`); ok('next page stays in full screen', fr);
+    if (fr) { await js(`(function(){var w=document.querySelector('iframe[name=gwfs]').contentWindow;w.eval("var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['x']));a.download='Inside.csv';document.body.appendChild(a);a.click()")})()`); ok('download works in full screen', await saved(/^Inside/)); } sh('input keyevent BACK'); await nap(3); ok('back ends full screen', await js(`!document.fullscreenElement`)); }
+  sh('settings put system user_rotation 0'); await nap(3);
+  // what the page keeps stays (saved login, settings), and without internet no old numbers are shown
+  await js(`localStorage.setItem('test-kept','yes')`); await nap(3); sh(`am force-stop ${PK}`); await start(); await page(); ok('settings and saved login stay', await until(`localStorage.getItem('test-kept')==='yes'`));
+  sh(`am force-stop ${PK}`); sh('cmd connectivity airplane-mode enable'); await nap(3); await start(); await nap(3); shot('70-no-internet'); ok('without internet it says so at the start', /The stock numbers always come fresh/.test(ui())); sh('cmd connectivity airplane-mode disable'); await nap(12); await page(); ok('goes on by itself', await until(`document.readyState==='complete'&&!!document.getElementById('gwApp')`, 40) && !/No internet/.test(ui())); shot('71-back');
+  sh('cmd connectivity airplane-mode enable'); await nap(6); shot('72-lost'); ok('says so when the internet goes while a page is open', /These numbers can be old/.test(ui())); sh('cmd connectivity airplane-mode disable'); await nap(12); ok('and the line goes away again', !/These numbers can be old/.test(ui()));
 }
 async function main() {
   adb('logcat', '-G', '16M');
@@ -180,4 +218,4 @@ async function place() {
   sh(`am force-stop ${PK}`); sh(`am start -n ${ACT}`); await nap(8); await page(); ok('card when location is off', await until(`!document.getElementById('lc').hidden`, 20)); shot('31-off'); await tap('#lc .go').catch(e => console.log(String(e))); await nap(4); shot('32-switch'); ok('its button opens the switch', /settings/i.test(top()), top());
   sh('cmd location set-location-enabled true'); sh('input keyevent BACK'); await nap(2); adb('emu', 'geo', 'fix', '80.2501', '13.0601'); ok('place found after switching on', await until(`/Chennai/.test(document.getElementById('i2').textContent)&&document.getElementById('lc').hidden`, 30)); shot('33-on');
 }
-(TEAM ? team() : newer === 'place' ? place() : newer ? update() : main()).catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-b', 'crash'), adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
+(TEAM === 's' ? stock() : TEAM ? team() : newer === 'place' ? place() : newer ? update() : main()).catch(e => { ok('ran to the end', false, e.stack); try { shot('99-stopped'); } catch { } }).finally(() => { fs.writeFileSync(`${dir}/log.txt`, Buffer.concat([adb('logcat', '-d', '-b', 'crash'), adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'AndroidRuntime:E'), adb('logcat', '-d', '-t', '6000')])); const bad = res.filter(r => !r[0]); console.log(`${res.length - bad.length} of ${res.length} passed`); process.exit(bad.length ? 1 : 0); });
