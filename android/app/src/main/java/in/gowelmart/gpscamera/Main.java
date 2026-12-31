@@ -87,7 +87,7 @@ public class Main extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.bg));
         setContentView(root);
-        if (SITE && mem().contains("bar")) bar(mem().getInt("bar", 0));
+        tint();
         // newer Android draws apps under its bars: keep the page between them and above the keyboard
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, i) -> {
             Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -134,7 +134,7 @@ public class Main extends Activity {
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
         s.setUserAgentString(s.getUserAgentString() + (SITE ? " GoWelMartStock/" : " GoWelMartCamera/") + BuildConfig.VERSION_NAME);
-        web.setBackgroundColor(SITE && mem().contains("bar") ? mem().getInt("bar", 0) : getColor(R.color.bg));
+        web.setBackgroundColor(colour());
         if (SITE) {      // "Desktop view" and zooming with two fingers, as in Chrome
             s.setUseWideViewPort(true);
             s.setLoadWithOverviewMode(true);
@@ -238,7 +238,7 @@ public class Main extends Activity {
                 // the page's own colour, light or dark, goes behind the phone's bars and between two pages
                 case "bar": {
                     int c = Color.parseColor(o.getString("c"));
-                    if (SITE) { mem().edit().putInt("bar", c).apply(); bar(c); web.setBackgroundColor(c); }
+                    if (SITE || TEAM) { mem().edit().putInt("bar", c).apply(); tint(); web.setBackgroundColor(c); }
                     done(r, n, new JSONObject());
                     break;
                 }
@@ -256,6 +256,14 @@ public class Main extends Activity {
         } catch (Exception e) {
             bad(r, id, String.valueOf(e.getMessage()));
         }
+    }
+
+    private int colour() { return (SITE || TEAM) && mem().contains("bar") ? mem().getInt("bar", 0) : getColor(R.color.bg); }
+
+    // the app's own screens (asking for the link, no internet) follow the phone's light or dark, the page has a switch of its own
+    private void tint() {
+        if (!mem().contains("bar") || !SITE && !TEAM) return;
+        bar(TEAM && note != null ? getColor(R.color.bg) : colour());
     }
 
     @SuppressWarnings("deprecation")
@@ -876,9 +884,10 @@ public class Main extends Activity {
         linking = false;
         page = new Page(this, head, text, press, go);
         root.addView(note = page.view, update == null || !update.showing() ? -1 : root.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
+        if (TEAM) tint();
     }
 
-    private void unnote() { if (note != null) root.removeView(note); note = null; }
+    private void unnote() { if (note == null) return; root.removeView(note); note = null; if (TEAM) tint(); }
 
     private void say(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 

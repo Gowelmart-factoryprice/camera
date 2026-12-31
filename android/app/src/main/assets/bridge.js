@@ -42,6 +42,14 @@
   if (!N.wakeLock) def(N, 'wakeLock', { request: function () { return call({ do: 'awake', on: true }).then(function () { return { release: function () { return call({ do: 'awake', on: false }).then(function () { }); }, addEventListener: function () { } }; }); } });
   // the page then knows that it is an installed app: no "Install as app", the right help texts
   def(N, 'standalone', true);
+  // light or dark, chosen on the page: the phone's bars take its colour
+  if (window.GWTEAM) {
+  var bar = '', look = function () {
+    var m = document.querySelector('meta[name=theme-color]'), c = m && m.content || document.body && getComputedStyle(document.body).backgroundColor || '', p = c.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    if (p) c = '#' + p.slice(1).map(function (x) { return ('0' + (+x).toString(16)).slice(-2); }).join(''); if (/^#[0-9a-f]{6}$/i.test(c) && c !== bar) { bar = c; call({ do: 'bar', c: c }); }
+  };
+  if (!UP) document.addEventListener('DOMContentLoaded', function () { look(); new MutationObserver(function () { setTimeout(look, 0); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); });
+  }
   if (SITE) {
     // a link that is tapped, and scripts that send the tap themselves
     document.addEventListener('click', function (e) { var a = e.target && e.target.closest && e.target.closest('a[download]'); if (a && !e.defaultPrevented && keep(a)) e.preventDefault(); });
@@ -54,12 +62,6 @@
       w.document = { write: function (s) { t += s; }, writeln: function (s) { t += s + '\n'; }, open: function () { t = ''; }, close: function () { }, title: '' }; return w;
     };
     window.print = function () { call({ do: 'print', title: document.title }); };
-    // light or dark, chosen on the page
-    var bar = '', look = function () {
-      var m = document.querySelector('meta[name=theme-color]'), c = m && m.content || document.body && getComputedStyle(document.body).backgroundColor || '', p = c.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
-      if (p) c = '#' + p.slice(1).map(function (x) { return ('0' + (+x).toString(16)).slice(-2); }).join(''); if (/^#[0-9a-f]{6}$/i.test(c) && c !== bar) { bar = c; call({ do: 'bar', c: c }); }
-    };
-    if (!UP) document.addEventListener('DOMContentLoaded', function () { look(); new MutationObserver(function () { setTimeout(look, 0); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); });
   } else if (window.GWTEAM) {
     // the page asks first whether the location is allowed
     if (!N.permissions) def(N, 'permissions', {});
