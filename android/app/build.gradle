@@ -17,15 +17,17 @@ android {
             f.versionName name
             f.buildConfigField 'String', 'PAGE', "\"$page\""                 // the only folder that opens inside the app
             f.buildConfigField 'String', 'UPDATES', "\"$site$down\""         // version.json and the file are there
-            f.buildConfigField 'String', 'TEAM', "\"$link\""                 // p, q = opened with this team's private link; empty = no link
+            f.buildConfigField 'String', 'TEAM', "\"$link\""                 // p, q = opened with this team's private link; s = the main stock site; empty = the camera
         }
         def qc = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/'
         camera { one(it, 'in.gowelmart.gpscamera', '1', '1.0', '/camera/', 'camera/app/', '') }
         purchase { one(it, 'in.gowelmart.purchase', '2', '1.1', qc, 'camera/purchase/', 'p') }
+        stock { one(it, 'in.gowelmart.stock', '1', '1.0', '/gowelmart.github.io-gowelmart-smartphone-status-/', 'camera/stock/', 's') }
         warehouse { one(it, 'in.gowelmart.warehouse', '2', '1.1', qc, 'camera/warehouse/', 'q') }
     }
     sourceSets {
         purchase { res.srcDirs += 'src/link/res' }
+        stock { res.srcDirs += 'src/link/res' }
         warehouse { res.srcDirs += 'src/link/res' }
     }
     buildFeatures { buildConfig true }

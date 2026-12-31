@@ -64,7 +64,7 @@ import java.util.concurrent.Executors;
 public class Main extends Activity {
     static final String HOST = "gowelmart-factoryprice.github.io", ORIGIN = "https://" + HOST, HOME = ORIGIN + BuildConfig.PAGE;
     static final String SIGNAL = "org.thoughtcrime.securesms";
-    static final boolean TEAM = !BuildConfig.TEAM.isEmpty();
+    static final boolean SITE = "s".equals(BuildConfig.TEAM), TEAM = !BuildConfig.TEAM.isEmpty() && !SITE;      // SITE = the main stock site, TEAM = a page with a private link
     static final int CAM = 7, PICK = 8;
     static final String[] PLACE = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
 
@@ -87,6 +87,7 @@ public class Main extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.bg));
         setContentView(root);
+        if (SITE && mem().contains("bar")) bar(mem().getInt("bar", 0));
         // newer Android draws apps under its bars: keep the page between them and above the keyboard
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, i) -> {
             Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -97,7 +98,11 @@ public class Main extends Activity {
         update = new Update(this, root);
         if (!make()) return;
         // both questions once at the start, before the page asks for them at the same moment
-        if (!TEAM) need(join(PLACE, Manifest.permission.CAMERA), ok -> { if (web != null) web.loadUrl(HOME); });
+        if (SITE) {
+            // the page that was open when Android closed the app; only its address is kept, the numbers are always read anew
+            String u = b == null ? null : b.getString("at");
+            web.loadUrl(u != null && inside(Uri.parse(u)) ? u : HOME);
+        } else if (!TEAM) need(join(PLACE, Manifest.permission.CAMERA), ok -> { if (web != null) web.loadUrl(HOME); });
         else {
             // the photo that was taken when Android closed this app to make room for the phone's camera
             if (b != null && b.getString("shot") != null) shot = new File(b.getString("shot"));
@@ -127,8 +132,14 @@ public class Main extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
-        s.setUserAgentString(s.getUserAgentString() + " GoWelMartCamera/" + BuildConfig.VERSION_NAME);
-        web.setBackgroundColor(getColor(R.color.bg));
+        s.setUserAgentString(s.getUserAgentString() + (SITE ? " GoWelMartStock/" : " GoWelMartCamera/") + BuildConfig.VERSION_NAME);
+        web.setBackgroundColor(SITE && mem().contains("bar") ? mem().getInt("bar", 0) : getColor(R.color.bg));
+        if (SITE) {      // "Desktop view" and zooming with two fingers, as in Chrome
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setBuiltInZoomControls(true);
+            s.setDisplayZoomControls(false);
+        }
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         WebViewCompat.addWebMessageListener(web, "GWNative", Collections.singleton(ORIGIN), (v, m, from, main, reply) -> {
@@ -168,7 +179,7 @@ public class Main extends Activity {
                 }
                 case "save": {
                     String f = o.getString("f");
-                    Runnable go = () -> work(r, n, () -> { File x = file(f); save(x); if (x.getName().endsWith(".csv")) runOnUiThread(() -> say("Saved in Downloads")); return new JSONObject(); });
+                    Runnable go = () -> work(r, n, () -> { File x = file(f); save(x); if (SITE || x.getName().endsWith(".csv")) runOnUiThread(() -> say("Saved in Downloads")); return new JSONObject(); });
                     if (Build.VERSION.SDK_INT >= 29) go.run();
                     else need(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, ok -> go.run());
                     break;
@@ -223,6 +234,17 @@ public class Main extends Activity {
                     });
                     break;
                 }
+                // the page's own colour, light or dark, goes behind the phone's bars and between two pages
+                case "bar": {
+                    int c = Color.parseColor(o.getString("c"));
+                    if (SITE) { mem().edit().putInt("bar", c).apply(); bar(c); web.setBackgroundColor(c); }
+                    done(r, n, new JSONObject());
+                    break;
+                }
+                case "print":
+                    if (SITE) print(o.optString("html"), o.optString("title", "GoWelMart"));
+                    done(r, n, new JSONObject());
+                    break;
                 case "say":
                     say(o.getString("text"));
                     done(r, n, new JSONObject());
@@ -233,6 +255,38 @@ public class Main extends Activity {
         } catch (Exception e) {
             bad(r, id, String.valueOf(e.getMessage()));
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void bar(int c) {
+        boolean light = Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c) > 1400;
+        root.setBackgroundColor(c);
+        getWindow().setStatusBarColor(c);
+        if (Build.VERSION.SDK_INT >= 26 || !light) getWindow().setNavigationBarColor(c);
+        View v = getWindow().getDecorView();
+        int f = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        v.setSystemUiVisibility(light ? v.getSystemUiVisibility() | f : v.getSystemUiVisibility() & ~f);
+        if (Build.VERSION.SDK_INT >= 30 && v.getWindowInsetsController() != null) {
+            int a = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            v.getWindowInsetsController().setSystemBarsAppearance(light ? a : 0, a);
+        }
+    }
+
+    // the phone's print window, which can also save a PDF. The paper is a page of its own that stays until the next one
+    private WebView paper;
+
+    private void print(String html, String title) {
+        android.print.PrintManager m = getSystemService(android.print.PrintManager.class);
+        if (m == null) { say("This phone cannot print"); return; }
+        if (html.isEmpty()) { m.print(title, web.createPrintDocumentAdapter(title), null); return; }
+        if (paper != null) paper.destroy();
+        paper = new WebView(this);
+        paper.setWebViewClient(new WebViewClient() {
+            private boolean out;
+            @Override
+            public void onPageFinished(WebView v, String u) { if (!out) try { out = true; m.print(title, v.createPrintDocumentAdapter(title), null); } catch (RuntimeException e) { say("The print window did not open"); } }
+        });
+        paper.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
     }
 
     interface Job { JSONObject run() throws Exception; }
@@ -277,8 +331,14 @@ public class Main extends Activity {
         }
     }
 
+    private static String kind(String n) {
+        String t = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(n.substring(n.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT));
+        return t == null ? "application/octet-stream" : t;
+    }
+
     private void save(File f) throws IOException {
-        String type = f.getName().endsWith(".jpg") ? "image/jpeg" : f.getName().endsWith(".mp4") ? "video/mp4" : f.getName().endsWith(".csv") ? "text/csv" : f.getName().endsWith(".png") ? "image/png" : "video/webm";
+        String type = f.getName().endsWith(".jpg") ? "image/jpeg" : f.getName().endsWith(".mp4") ? "video/mp4" : f.getName().endsWith(".csv") ? "text/csv" : f.getName().endsWith(".png") ? "image/png" : f.getName().endsWith(".webm") ? "video/webm"
+                : kind(f.getName());
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
@@ -438,10 +498,11 @@ public class Main extends Activity {
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams f) {
             if (picked != null) picked.onReceiveValue(null);
             picked = cb;
-            if (!f.isCaptureEnabled()) {
-                Intent g = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, f.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            if (SITE || !f.isCaptureEnabled()) {
+                // for CSV and Excel every file is offered: phones name their kinds differently, and the page checks the file itself
+                Intent g = new Intent(Intent.ACTION_GET_CONTENT).setType(SITE ? "*/*" : "image/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, f.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(g, PICK); }
-                catch (ActivityNotFoundException e) { picked = null; cb.onReceiveValue(null); say("No app for photos on this phone"); }
+                catch (ActivityNotFoundException e) { picked = null; cb.onReceiveValue(null); say(SITE ? "No app for files on this phone" : "No app for photos on this phone"); }
                 return true;
             }
             need(new String[]{Manifest.permission.CAMERA}, ok -> {
@@ -475,10 +536,12 @@ public class Main extends Activity {
             fullEnd = c;
             v.setBackgroundColor(Color.BLACK);
             root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+            if (SITE) bars(false);
         }
 
         @Override
         public void onHideCustomView() {
+            if (SITE) bars(true);
             if (full != null) root.removeView(full);
             full = null;
             fullEnd = null;
@@ -511,9 +574,25 @@ public class Main extends Activity {
         picked = null;
     }
 
+    // Full screen of the site hides the phone's own bars, too; a swipe from the edge shows them for a moment
+    @SuppressWarnings("deprecation")
+    private void bars(boolean on) {
+        View v = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = v.getWindowInsetsController();
+            if (c == null) return;
+            c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (on) c.show(WindowInsets.Type.systemBars()); else c.hide(WindowInsets.Type.systemBars());
+        } else {
+            int f = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            v.setSystemUiVisibility(on ? v.getSystemUiVisibility() & ~f : v.getSystemUiVisibility() | f);
+        }
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        if (SITE && web != null) b.putString("at", web.getUrl());
         if (TEAM && picked != null && shot != null) b.putString("shot", shot.getPath());
     }
 
@@ -531,7 +610,7 @@ public class Main extends Activity {
         }
         if (l.isEmpty() && Intent.ACTION_SEND.equals(i.getAction())) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) l.add(u); }
         if (l.isEmpty() && i.getData() != null) l.add(i.getData());
-        return l.size() > 10 ? l.subList(0, 10) : l;
+        return l.size() > (SITE ? 50 : 10) ? l.subList(0, SITE ? 50 : 10) : l;
     }
 
     private void fetch(List<Uri> u, String dir, Files then) {
@@ -545,7 +624,7 @@ public class Main extends Activity {
                 try (android.database.Cursor c = getContentResolver().query(u.get(k), null, null, null, null)) {
                     if (c != null && c.moveToFirst()) {
                         int n = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME), m = c.getColumnIndex("last_modified"), d = c.getColumnIndex("date_modified");
-                        if (n >= 0 && c.getString(n) != null) name = c.getString(n).replaceAll("[^A-Za-z0-9._ -]", "_");
+                        if (n >= 0 && c.getString(n) != null) name = c.getString(n).replaceAll(SITE ? "[/\\\\\\p{Cntrl}]" : "[^A-Za-z0-9._ -]", "_");
                         if (m >= 0) at = c.getLong(m);
                         if (at == 0 && d >= 0) at = c.getLong(d) * 1000;
                     }
@@ -557,7 +636,7 @@ public class Main extends Activity {
                 if (at > 0) f.setLastModified(at);
                 l.add(f);
             } catch (IOException | RuntimeException e) { android.util.Log.w("GoWelMart", "photo not read: " + e.getClass().getSimpleName()); }
-            runOnUiThread(() -> { if (l.size() < u.size()) say(l.isEmpty() ? "The photo could not be read" : "Not all photos could be read"); then.go(l); });
+            runOnUiThread(() -> { if (l.size() < u.size()) say(SITE ? "The file could not be read" : l.isEmpty() ? "The photo could not be read" : "Not all photos could be read"); then.go(l); });
         });
     }
 
@@ -680,12 +759,15 @@ public class Main extends Activity {
         } catch (org.json.JSONException ignored) { }
     }
 
+    // the phone page with the private links lies in the main site's folder, but is an app of its own
+    private static boolean inside(Uri u) { return ours(u) && u.getPath() != null && u.getPath().startsWith(BuildConfig.PAGE) && !(SITE && u.getPath().startsWith(BuildConfig.PAGE + "qc/")); }
+
     private final class Client extends WebViewClient {
         // only the camera page itself stays in the app
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) {
             Uri u = q.getUrl();
-            if (!q.isForMainFrame() || ours(u) && u.getPath() != null && u.getPath().startsWith(BuildConfig.PAGE)) return false;
+            if (!q.isForMainFrame() || inside(u)) return false;
             if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { }
             return true;
         }
@@ -697,7 +779,7 @@ public class Main extends Activity {
         public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) {
             if (!q.isForMainFrame()) return;
             failed = true;
-            note("No internet", "" + (TEAM ? "This app needs it." : "The camera needs it the first time.") + " It goes on by itself when the internet is there.", "Try again", Main.this::again);
+            note("No internet", "" + (SITE ? "The stock numbers always come fresh from the site." : TEAM ? "This app needs it." : "The camera needs it the first time.") + " It goes on by itself when the internet is there.", "Try again", Main.this::again);
             // the internet often comes a moment later: goes on by itself
             View n = note;
             n.postDelayed(() -> { if (note == n && web != null) again(); }, 4000);
@@ -720,7 +802,7 @@ public class Main extends Activity {
         }
     }
 
-    private void again() { if (TEAM) home(); else web.loadUrl(HOME); }
+    private void again() { if (TEAM) home(); else if (SITE && web.getUrl() != null) web.reload(); else web.loadUrl(HOME); }
 
     // a page about the link stays in front of the web page behind it
     private boolean asking() { return note != null && linking; }
@@ -774,6 +856,7 @@ public class Main extends Activity {
     @Override
     protected void onDestroy() {
         unscan();
+        if (paper != null) paper.destroy();
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
         disk.shutdown();
         update.close();
