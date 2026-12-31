@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GoWelMart Warehouse on the web</title>
+<!-- The backup for phones where the app can't be installed: asks once for the private Warehouse link and opens the phone page with it. The link stays in this browser (the phone page's own memory, same website); it is only sent to the Sheet's script it belongs to, the same way the phone page does. -->
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b1220"><link rel="icon" href="../icon.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#0b1220;color:#e6edf7;font:16px/1.5 system-ui,sans-serif}main{max-width:480px;margin:0 auto;padding:32px 20px 48px}.top{display:flex;align-items:center;gap:14px}img{width:64px;height:64px;border-radius:14px}h1{font-size:22px;line-height:1.25;margin:0}h2{font-size:20px;margin:28px 0 4px}p{margin:10px 0;color:#b6c2d4}b{color:#fff}a{color:#5eead4}
+button{display:block;width:100%;min-height:52px;margin:12px 0 0;border:1px solid #334155;border-radius:14px;background:none;color:#e6edf7;font:600 16px system-ui,sans-serif;cursor:pointer}button.go{min-height:56px;border:0;background:#b45309;color:#fff;font-weight:700;font-size:18px}button:disabled{opacity:.55}button:focus-visible,input:focus-visible{outline:3px solid #5eead4;outline-offset:2px}
+label{display:block;margin:18px 0 0;font-weight:600}input{display:block;width:100%;height:52px;margin:6px 0 0;padding:0 14px;border:1px solid #334155;border-radius:14px;background:#111a2b;color:#e6edf7;font:16px system-ui,sans-serif}#er{background:#3b2a07;color:#fde68a;border-radius:12px;padding:12px 14px;margin:16px 0 0}ul{margin:6px 0 0;padding-left:20px;color:#b6c2d4}li{margin:8px 0}
+</style></head><body><main>
+<div class="top"><img src="../icon.png" alt=""><h1>GoWelMart Warehouse</h1></div>
+<div id="op" hidden><h2 role="status">Opening your list...</h2><button type="button" id="ch">Use another link</button></div>
+<div id="fm" hidden>
+<h2>Paste your link once</h2>
+<p>This is the web version. It asks for your private Warehouse link, and this browser remembers it.</p>
+<button type="button" class="go" id="pa">Paste the link</button>
+<label for="ln">Or put it here yourself</label><input id="ln" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Hold here, then Paste">
+<button type="button" id="ok">Open</button>
+<p id="er" role="alert" hidden></p>
+<h2>Where is my link?</h2>
+<ul><li>In the message you got: hold the Warehouse link, then tap <b>Copy</b>.</li>
+<li>Or on a PC: open the purchase Sheet, choose <b>Purchase sync</b>, then <b>Phone page link</b>, pick Warehouse, and point the phone's own camera at the code. That opens your list directly.</li>
+<li>The link is private. Don't send it to people outside the team.</li></ul>
+<p>Rather have the app? <a href="../">Install page</a></p></div>
+<div id="qu" hidden><h2>Change the link?</h2><p id="qt"></p><button type="button" class="go" id="qy">Use the new link</button><button type="button" id="qn">Keep the old one</button></div>
+</main><script>(function(){
+var TEAM = 'q', NAME = 'Warehouse', OTHER = 'Purchase', QC = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/', $ = function(i){ return document.getElementById(i); }, busy = 0, go0 = 0, NEW = '';
+function get(k){ try { return localStorage.getItem(k); } catch (e) { return null; } } function put(k, v){ try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function show(i){ ['op', 'fm', 'qu'].forEach(function(x){ $(x).hidden = x !== i; }); }
+function say(t){ show('fm'); $('er').textContent = t; $('er').hidden = !t; }
+function old(){ var l = get('gwq_link') || ''; return /^[\w-]{20,}\.[0-9a-f]{20,}$/.test(l) ? l : ''; }
+function oldSide(){ try { return JSON.parse(get('gwq_data') || '{}').j.side || ''; } catch (e) { return ''; } }
+// the phone page's own number for this browser: the Everything link is approved for it
+function dev(){ var d = get('gwq_dev'); if (!/^[0-9a-f]{40}$/.test(d || '')) { d = [].map.call(crypto.getRandomValues(new Uint8Array(20)), function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); put('gwq_dev', d); } return d; }
+// asks the Sheet which team the link is for. Nothing is changed there; a one-time approval in an Everything link is used up here
+function check(l){
+  var a = l.split('.'), c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function(){ c.abort(); }, 25000), b = { action:'claim', tok:a[1], dev:dev(), n:/iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Device' }; if (a[2]) b.t = a[2];
+  return fetch('https://script.google.com/macros/s/' + a[0] + '/exec?p=1', { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(b), signal:c ? c.signal : undefined }).then(function(r){ return r.text(); }).then(function(x){ clearTimeout(t); try { return JSON.parse(x); } catch (e) { return { ok:false, error:'bad link' }; } }, function(){ clearTimeout(t); return null; });
+}
+function open(l){ location.replace(QC + '#' + l.split('.').slice(0, 2).join('.')); }
+function words(j){ return !j ? 'No answer. Check the internet, and that you copied the whole link.' : j.error === 'not approved' ? 'This link works only on approved devices. Make a fresh code in the purchase Sheet and point this phone\'s camera at it within 15 minutes.' : j.error === 'bad link' ? 'This link does not work. Copy it again completely, or ask for a new one.' : 'The Sheet could not answer. Try again in a moment.'; }
+function take(text){
+  if (busy) return; var m = String(text || '').slice(0, 4000).match(/(?:^|[#\/\s])([\w-]{20,}\.[0-9a-f]{20,}(?:\.[0-9a-f]{32})?)(?=$|[\s?&"'<>)])/); $('ln').value = '';
+  if (!m) return say(String(text || '').trim() ? 'That is not a ' + NAME + ' link. Copy the whole link from the message and try again.' : 'Nothing is copied yet. Copy your link first.');
+  busy = 1; say(''); $('pa').disabled = $('ok').disabled = true; $('pa').textContent = 'Checking the link...';
+  check(m[1]).then(function(j){
+    busy = 0; $('pa').disabled = $('ok').disabled = false; $('pa').textContent = 'Paste the link'; if (!j || !j.ok) return say(words(j));
+    if (j.side !== TEAM && j.side !== 'all') return say('This is the ' + OTHER + ' link. Here you need the ' + NAME + ' link.');
+    var l = m[1].split('.').slice(0, 2).join('.'), o = old(); if (!o || o === l) return open(l);
+    NEW = l; $('qt').textContent = 'This browser already has ' + (oldSide() === TEAM ? 'another ' + NAME + ' link' : oldSide() === 'all' ? 'the Everything link' : oldSide() ? 'the ' + OTHER + ' link' : 'another link') + '. It can keep only one. The new one takes its place.'; show('qu');
+  });
+}
+$('pa').onclick = function(){ if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(take, function(){ say('The browser did not allow it. Hold the box below, tap Paste, then Open.'); $('ln').focus(); }); else { say('Hold the box below, tap Paste, then Open.'); $('ln').focus(); } };
+$('ok').onclick = function(){ take($('ln').value); }; $('ln').onkeydown = function(e){ if (e.key === 'Enter') take($('ln').value); }; $('ln').onpaste = function(){ setTimeout(function(){ if ($('ln').value) take($('ln').value); }, 0); };
+$('qy').onclick = function(){ open(NEW); }; $('qn').onclick = function(){ NEW = ''; say(''); };
+$('ch').onclick = function(){ go0++; say(''); };
+// a browser that knows this team's link opens the list straight away; a link that has stopped is told here
+function start(){
+  var o = old(), s = oldSide(), n = ++go0, end = function(){ if (n === go0) { go0++; open(o); } }; if (!o || s && s !== TEAM && s !== 'all') return say(''); show('op'); if (s) setTimeout(end, 2500);
+  check(o).then(function(j){ if (n !== go0) return; if (j && j.ok && j.side !== TEAM && j.side !== 'all') { go0++; say(''); } else if (j && !j.ok && /^(bad link|not approved)$/.test(j.error)) { go0++; say(words(j)); } else end(); });
+}
+addEventListener('pageshow', function(e){ if (e.persisted) start(); }); start();
+})();</script></body></html>
