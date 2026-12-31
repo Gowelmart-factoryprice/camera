@@ -8,3 +8,6 @@ Our own GPS camera: the photo gets a strip with date, time, address (Geoapify) a
 
 ## Date and time
 From the internet only: the Date of a fresh answer of this website, then counted on with `performance.now()`, which does not follow the phone's clock (functions `tChk`, `when`, `clk`). Always Indian time. After every pause of the page it is asked for again. Without an answer the phone's time is shown in yellow with "Time not checked", and the file name ends in `-time-not-checked`.
+
+## Inside the purchase page
+The purchase page (`qc/` of the main site) shows this page in a frame, `./?in=1`, for its Take photo: same picture, panel, address and time, without gallery, menu and video. It talks to it through `window.GWCam` (warm, show, hide, rest) and gets the finished photo from there; `GWCamOn` of the purchase page is called when the frame is ready. Change them together.
