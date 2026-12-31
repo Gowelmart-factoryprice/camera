@@ -12,7 +12,7 @@ One small shell, three apps, for phones where Chrome does not install the pages.
 - Only the app's own page opens inside it; every other address opens in the browser.
 
 ## The private link (Purchase, Warehouse)
-**It must never be in this repository, in an APK or on a page: all of them are public.** Each phone gets it once: from "Connect the app" on the install page (only when that browser already has it), or copied and pasted in the app. It stays in the app's own memory, which is left out of backups, also after updates. A different link is only taken after a question. Long press on the app's icon: "Change the link". Tests use a made-up link and a made-up Sheet (`sheet()` in `test/run.mjs`).
+**It must never be in this repository, in an APK or on a page: all of them are public.** Each phone gets it once: from "Connect the app" on the install page (only when that browser already has it), or in the app with "Scan QR code" (the code that the purchase Sheet shows under Phone page link; `Scan.java`, `Code.java`, read on the phone itself) or "Paste the link". It stays in the app's own memory, which is left out of backups, also after updates. A different link is only taken after a question. Long press on the app's icon: "Change the link". Tests use a made-up link and a made-up Sheet (`sheet()` in `test/run.mjs`).
 
 ## Updates
 `Update.java` reads `version.json` of the app's install folder when the app is opened (at most every 30 minutes). Installed version below `min`: the page is covered until the update is in. Below `code`: offered once a day, with Later. Without internet, or if anything goes wrong, the app can be used. The tests try a real update from version 1 to 2.
