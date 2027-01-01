@@ -581,9 +581,15 @@ final class Eye {
             int uw = lies ? ch : cw, uh = lies ? cw : ch, ux = 0, uy = 0;
             // bars are there but not both IMEIs: every second look is a quick one at just these lines, because the digits are printed there too
             boolean strip = texts % 2 == 1 && barsAt > 0 && opens > 0 && now - bothAt > 2500;
-            float[] z = strip ? lines(uw, uh) : area;
+            // the label was read but not its storage: once more only the lines around the colour, enlarged
+            float[] tz = tinyAt;
+            tinyAt = null;
+            boolean fine = tz != null && now - tinyMs < 3000;
+            if (fine) strip = false;
+            float[] z = fine ? new float[]{within(tz[0] + goX - tz[4]), within(tz[1] + goY - tz[5]), within(tz[2] + goX - tz[4]), within(tz[3] + goY - tz[5])} : strip ? lines(uw, uh) : area;
+            fine &= z[2] - z[0] > .05f && z[3] - z[1] > .02f;
             // big names have few edges and can lie outside of it
-            if (z != null && (strip || texts % 2 == 1) && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
+            if (z != null && (fine || strip || texts % 2 == 1) && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
                 int ex = Math.round(z[2] * uw), ey = Math.round(z[3] * uh);
                 ux = Math.round(z[0] * uw); uy = Math.round(z[1] * uh);
                 int sw = ex - ux & ~1, sh = ey - uy & ~1, kx, ky;
@@ -620,6 +626,7 @@ final class Eye {
             byte[] sb = small;
             small = null;
             float ax = atX, ay = atY;
+            boolean isStrip = strip, isFine = fine;
             java.util.concurrent.atomic.AtomicBoolean said = new java.util.concurrent.atomic.AtomicBoolean();
             // the lines belong to the picture turned by "lean" degrees; the frames on the screen are turned back
             Say say = (l, lean, ms, quick) -> {
@@ -628,7 +635,7 @@ final class Eye {
                     if (over) return;
                     boolean flat = lean % 180 != 0;
                     if (l != null) try { top.print(upright(l, lean, w, h), w, h, ax, ay); } catch (JSONException ignored) { }
-                    try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", flat ? h : w).put("h", flat ? w : h).put("turn", lean).put("imei", printed(l)).put("strip", strip).put("small", quick).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
+                    try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", flat ? h : w).put("h", flat ? w : h).put("turn", lean).put("imei", printed(l)).put("strip", isStrip).put("fine", isFine).put("small", quick).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
                 });
             };
             // no answer in time: the page may ask again
@@ -636,8 +643,8 @@ final class Eye {
             // the way that codes or print stood last comes first
             int seen = SystemClock.elapsedRealtime() - codeAt < 3000 ? Math.floorMod(Math.round(angle / 90f) * 90, 360) : face;
             // a label with bars has no big letters, and when the small copy has just given them, the small print is next
-            boolean skip = strip || barsAt > 0 || SystemClock.elapsedRealtime() - bigAt < 1500 && seen == face;
-            new Once(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, say).go(seen, skip);
+            boolean skip = strip || fine || barsAt > 0 || SystemClock.elapsedRealtime() - bigAt < 1500 && seen == face;
+            new Once(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, ax, ay, fine, say).go(seen, skip);
         }
 
         private volatile long bothAt = -9999;  // both IMEIs were read from bars
@@ -682,6 +689,11 @@ final class Eye {
             return at + (c > 0 ? (l - r) / 2 / c : 0);
         }
 
+        private volatile float[] tinyAt;       // x0 y0 x1 y1 and where the picture had moved to
+        private volatile long tinyMs;
+
+        private float within(float v) { return Math.max(0, Math.min(1, v)); }
+
         private volatile int face;             // how the print stood the last time, 0 90 180 270
         private volatile long bigAt = -9999;
         private int spin, gone, miss;
@@ -689,16 +701,17 @@ final class Eye {
 
         /** One answer about print: big letters from a small copy at once, else all print of the full picture, in the direction in which it can be read. */
         private final class Once {
-            final byte[] b, sb; final int a, c, e, smw, smh, w, h, mx, my; final long t0; final Say say;
+            final byte[] b, sb; final int a, c, e, smw, smh, w, h, mx, my; final long t0; final float ax, ay; final boolean fine; final Say say;
             JSONArray tiny; int best = -1, good;
 
-            Once(byte[] b, int a, int c, int e, byte[] sb, int smw, int smh, int w, int h, int mx, int my, long t0, Say say) {
-                this.b = b; this.a = a; this.c = c; this.e = e; this.sb = sb; this.smw = smw; this.smh = smh; this.w = w; this.h = h; this.mx = mx; this.my = my; this.t0 = t0; this.say = say;
+            Once(byte[] b, int a, int c, int e, byte[] sb, int smw, int smh, int w, int h, int mx, int my, long t0, float ax, float ay, boolean fine, Say say) {
+                this.b = b; this.a = a; this.c = c; this.e = e; this.sb = sb; this.smw = smw; this.smh = smh; this.w = w; this.h = h; this.mx = mx; this.my = my; this.t0 = t0; this.ax = ax; this.ay = ay; this.fine = fine; this.say = say;
             }
 
             long ms() { return SystemClock.elapsedRealtime() - t0; }
 
             void go(int first, boolean skip) {
+                if (fine) { close(first); return; }
                 if (skip || sb == null) { bigAt = -9999; full(first); return; }
                 // a weak phone tries one other direction in each look, in turn
                 int[] ways = weak ? new int[]{first, (first + 90 * (1 + spin++ % 3)) % 360} : new int[]{first, (first + 90) % 360, (first + 270) % 360, (first + 180) % 360};
@@ -721,13 +734,54 @@ final class Eye {
                 });
             }
 
+            /** Tiny print: twice as large, once as it is and once sharpened. Storage counts only when both say the same. */
+            void close(int lean) {
+                byte[] x = twice(b, a, c);
+                Eye.this.print(x, a * 2, c * 2, (e + 360 - lean) % 360, (l, ms) -> {
+                    if (over) return;
+                    sharper(x, a * 2, c * 2);
+                    Eye.this.print(x, a * 2, c * 2, (e + 360 - lean) % 360, (m, t) -> {
+                        JSONArray out = l == null ? null : new JSONArray();
+                        try {
+                            boolean same = sizes(l).equals(sizes(m));
+                            for (int k = 0; l != null && k < l.length(); k++) {
+                                JSONArray o = l.getJSONArray(k);
+                                for (int j = 2; j < 6; j++) o.put(j, o.getInt(j) / 2);
+                                if (same || !SIZE.matcher(o.getString(0)).find()) out.put(o);
+                            }
+                            if (out != null) shift(out, lean);
+                        } catch (JSONException ignored) { }
+                        say.say(out, lean, ms(), false);
+                    });
+                });
+            }
+
+            /** Where tiny print with the storage should be when a label was read without it: around the colour, else above the IMEIs. */
+            void missing(JSONArray l, int lean) {
+                if (lean != 0 || l == null) return;      // places are only kept for a label that stands upright in the picture
+                JSONArray at = null;
+                for (int k = 0; k < l.length(); k++) {
+                    JSONArray o = l.optJSONArray(k);
+                    if (o == null || o.optInt(4) < o.optInt(5)) continue;
+                    String s = o.optString(0);
+                    if (SIZE.matcher(s).find() && o.optInt(1) >= 70) return;
+                    if (o.optInt(1) < 50) continue;
+                    if (COLOUR.matcher(s).find()) at = o; else if (at == null && IMEI.matcher(s).find()) at = o;
+                }
+                if (at == null) return;
+                float u = at.optInt(5), x = at.optInt(2), y = at.optInt(3);
+                boolean colour = COLOUR.matcher(at.optString(0)).find();
+                tinyMs = SystemClock.elapsedRealtime();
+                tinyAt = new float[]{(x - 5 * u) / w, (y - (colour ? 4 : 7) * u) / h, (x + Math.max(at.optInt(4), 16 * u) + 2 * u) / w, (y + (colour ? 5 : 1) * u) / h, ax, ay};
+            }
+
             void full(int lean) {
                 if (over) return;
                 Eye.this.print(b, a, c, (e + 360 - lean) % 360, (l, ms) -> {
                     int g = worth(l);
                     if (l != null) try { shift(l, lean); } catch (JSONException ignored) { }
                     if (l != null && tiny != null && lean == best) join(l, tiny, scale(), lean % 180 != 0 ? w : h);
-                    if (g > 3) face = lean;
+                    if (g > 3) { face = lean; missing(l, lean); }
                     else if (area != null) face = miss++ % 2 == 1 ? 0 : new int[]{90, 270, 180}[miss / 2 % 3];      // small print on its side: another direction next time
                     say.say(l, lean, ms(), false);
                 });
@@ -883,6 +937,45 @@ final class Eye {
     }
 
     private static final java.util.regex.Pattern ALONE = java.util.regex.Pattern.compile("\\W*IME[I1l|]\\s*[12]?\\s*[).:;]*\\s*", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern SIZE = java.util.regex.Pattern.compile("\\d\\s*[GT][B8]\\b|\\d\\s*[+/]\\s*(64|128|256|512)", java.util.regex.Pattern.CASE_INSENSITIVE),
+            COLOUR = java.util.regex.Pattern.compile("\\bCOLOU?R", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** The numbers of all storage lines, to compare two readings. */
+    private static String sizes(JSONArray l) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; l != null && i < l.length(); i++) {
+            String s = l.optJSONArray(i) == null ? "" : l.optJSONArray(i).optString(0);
+            if (SIZE.matcher(s).find()) b.append(s.toUpperCase().replaceAll("G8\\b", "GB").replaceAll("[^0-9]+", " ").trim()).append('|');
+        }
+        return b.toString();
+    }
+
+    /** An NV21 picture twice as wide and high, only its brightness. */
+    private static byte[] twice(byte[] b, int w, int h) {
+        int W = w * 2;
+        byte[] o = new byte[W * h * 3];
+        Arrays.fill(o, W * h * 2, o.length, (byte) 128);
+        for (int y = 0; y < h * 2; y++) {
+            int y0 = y / 2, y1 = Math.min(h - 1, y0 + (y & 1));
+            for (int x = 0; x < W; x++) {
+                int x0 = x / 2, x1 = Math.min(w - 1, x0 + (x & 1));
+                o[y * W + x] = (byte) (((b[y0 * w + x0] & 255) + (b[y0 * w + x1] & 255) + (b[y1 * w + x0] & 255) + (b[y1 * w + x1] & 255) + 2) / 4);
+            }
+        }
+        return o;
+    }
+
+    /** Edges get stronger: every point minus the middle of its surroundings, 7 points wide and high. */
+    private static void sharper(byte[] b, int w, int h) {
+        int[] s = new int[(w + 1) * (h + 1)];
+        for (int y = 0; y < h; y++) { int z = 0; for (int x = 0; x < w; x++) { z += b[y * w + x] & 255; s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + z; } }
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int x0 = Math.max(0, x - 3), x1 = Math.min(w, x + 4), y0 = Math.max(0, y - 3), y1 = Math.min(h, y + 4), v = b[y * w + x] & 255;
+            int m = (s[y1 * (w + 1) + x1] - s[y0 * (w + 1) + x1] - s[y1 * (w + 1) + x0] + s[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+            b[y * w + x] = (byte) Math.max(0, Math.min(255, v + v - m));
+        }
+    }
 
     private interface Say { void say(JSONArray l, int lean, long ms, boolean quick); }
 
