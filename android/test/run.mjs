@@ -109,7 +109,7 @@ async function team() {
     hang('label180.png'); await nap(2); { const [y, b] = await look(/TESTPHONE X15/); ok('print upside down is read', y, b); }
     hang('label.png'); await nap(2);
     // turning the phone while it scans
-    sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await nap(3); await js(`GWScanCamApp.place(1,12,70,innerWidth-24,innerHeight-80),1`); await js('window.EY.c={},1'); await nap(1); shot('96-turned'); ok('reads with the phone on its side', await until(`Object.values(window.EY.c).length>1`, 25), await js('JSON.stringify(window.EY.c)'));
+    sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await nap(3); await js(`GWScanCamApp.place(1,12,70,innerWidth-24,innerHeight-80),1`); await js('window.EY.c={},1'); await nap(1); shot('96-turned'); ok('reads with the phone on its side', await until(`Object.values(window.EY.c).some(function(x){return Math.abs(Math.abs(x[4])-90)<15})`, 25), await js('JSON.stringify(window.EY.c)'));
     sh('settings put system user_rotation 0'); await nap(3); await js(`GWScanCamApp.place(1,${box}),1`); await js('window.EY.c={},1'); ok('and upright again', await until(good, 25));
     await js('GWScanCamApp.light(true),1'); await nap(1); console.log('states:', await st());
     await js('GWScanCamApp.close(1),1'); await nap(2); ok('closed: camera free', !busy()); shot('97-closed'); await js('window.EY.n=0,1'); await nap(2); ok('no pictures after closing', await js('window.EY.n') === 0);
