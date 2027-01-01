@@ -68,7 +68,7 @@
     // Scan QC with the phone's own camera, drawn on top of the page in the given rectangle (Eye.java). id = a number of the page, one camera at a time
     if (window.GWEYE) {
       var eye = function (id, w, o) { o = o || {}; o.do = 'eye'; o.n = id; o.go = w; call(o).catch(function () { }); }, last = 0;
-      var at = function (x, y, w, h) { return { x: x, y: y, w: w, h: h, vw: window.innerWidth }; };
+      var at = function (x, y, w, h, o) { o = o || {}; return { x: x, y: y, w: w, h: h, vw: window.innerWidth, r: +o.r || 0, light: !!o.light, shape: !!o.shape }; };
       window.GWScanCamApp = {
         v: function () { return 2; },
         looks: 1,      // open and place take a sixth value: { r: round corners, light: the app's own light button, shape: a button that answers with the state 'shape' }

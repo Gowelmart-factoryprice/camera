@@ -811,6 +811,11 @@ final class Eye {
             postInvalidateOnAnimation();
         }
 
+        private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("\\d\\s*(GB|TB)\\b|\\d/(64|128|256|512)\\b|\\b(SAMSUNG|GALAXY|REDMI|POCO|XIAOMI|REALME|VIVO|OPPO|IQOO|MOTOROLA|MOTO|NOTHING|ONEPLUS|INFINIX|TECNO|LAVA|NOKIA|ITEL|HONOR|IPHONE|AI\\+|TESTPHONE"
+                + "|BLACK|WHITE|BLUE|GREEN|GR[AE]Y|SILVER|GOLD|GOLDEN|PURPLE|RED|PINK|VIOLET|LAVENDER|TITANIUM|BRONZE|ORANGE|YELLOW|CYAN|MINT|BROWN|MAROON|COPPER|BEIGE)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+        private final List<float[]> words2 = new ArrayList<>();
+        private long printAt = -9999;
+
         void print(JSONArray l, int w, int h) {
             words2.clear();
             for (int i = 0; i < l.length(); i++) {
