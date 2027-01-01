@@ -462,7 +462,7 @@ final class Eye {
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
                 boolean code = c.length() > 0;
-                blur = (!code || vain > 3) && blurred(q, cx, cy, cw, ch);
+                blur = (!code || vain > 3) && blurred(q, cx, cy, cw, ch, turn);
                 boolean soft = blur, missing = vain > 3;
                 i.put("af", af).put("blur", soft);
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
@@ -552,13 +552,14 @@ final class Eye {
         private volatile boolean turnedText;      // its places belong to a turned picture
 
         /** Edges that are spread over many points: fine steps are small beside coarse ones, whatever the contrast is. An empty or plain picture is not called blurred. */
-        private boolean blurred(ImageProxy q, int cx, int cy, int cw, int ch) {
+        private boolean blurred(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
             ImageProxy.PlaneProxy y = q.getPlanes()[0];
             ByteBuffer d = y.getBuffer();
-            int row = y.getRowStride(), n = 0;
+            int[] to = ways(y.getRowStride(), cx, cy, cw, ch, turn);
+            int w = turn % 180 != 0 ? ch : cw, h = turn % 180 != 0 ? cw : ch, n = 0;
             long fine = 0, wide = 0;
-            for (int r = ch / 6; r < ch * 5 / 6; r += 12) for (int x = cw / 6, k = (cy + r) * row + cx; x < cw * 5 / 6 - 16; x += 5) {
-                int v = d.get(k + x) & 255, a = v - (d.get(k + x + 2) & 255), b = v - (d.get(k + x + 16) & 255);
+            for (int r = h / 6; r < h * 5 / 6; r += 12) for (int x = w / 6; x < w * 5 / 6 - 16; x += 5) {
+                int k = to[0] + x * to[1] + r * to[2], v = d.get(k) & 255, a = v - (d.get(k + 2 * to[1]) & 255), b = v - (d.get(k + 16 * to[1]) & 255);
                 if (b > 30 || b < -30) { n++; wide += b * b; fine += a * a; }
             }
             return n > 400 && fine < wide * .035;
