@@ -108,9 +108,6 @@ async function team() {
     for (const [f, re] of [['front.png', /"K61"/], ['front90.png', /C61/], ['front270.png', /C61/]]) { hang(f); await nap(2); const [y, b] = await look(re); shot('96-' + f); ok('a name as big as the picture is read: ' + f, y, b); if (y) console.log('the next look at the same side:', JSON.stringify(await look(re))); }
     hang('label180.png'); await nap(2); { const [y, b] = await look(/TESTPHONE X15/); ok('print upside down is read', y, b); }
     hang('label.png'); await nap(2);
-    // a tiny storage line, sharp to blurred: read or not read, but never wrong
-    for (const f of ['tiny1.png', 'tiny2.png', 'tiny3.png']) { hang(f); await nap(2); let right = 0, wrong = [], how = []; for (let i = 0; i < 6; i++) { await js(`window.EY.x=0;window.EY.l=null;GWScanCamApp.read(1),1`); await until('window.EY.x', 25); const [l, x] = JSON.parse(await js('JSON.stringify([window.EY.l||[],window.EY.xi||{}])')), s = l.map(y => y[0]).filter(y => /\d ?G|[+] ?\d{2}/i.test(y)); how.push((x.fine ? 'close ' : x.strip ? 'strip ' : 'all ') + x.ms + ' ' + s.join('/') + (x.fine ? ' {' + l.map(y => y[0]).join('|') + '}' : '')); for (const y of s) /\b8 ?(GB)? ?[+] ?128/i.test(y) ? right++ : wrong.push(y); } shot('96-' + f); console.log(f, 'storage right', right, 'of 6;', how.join('; ')); ok('tiny storage is never wrong: ' + f, !wrong.length, wrong.join()); if (f === 'tiny1.png') ok('tiny storage is read', right > 0); }
-    hang('label.png'); await nap(2);
     // turning the phone while it scans
     sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await nap(3); await js(`GWScanCamApp.place(1,12,70,innerWidth-24,innerHeight-80),1`); await js('window.EY.c={},1'); await nap(1); shot('96-turned'); ok('reads with the phone on its side', await until(`Object.values(window.EY.c).some(function(x){return Math.abs(Math.abs(x[4])-90)<15})`, 25), await js('JSON.stringify(window.EY.c)'));
     sh('settings put system user_rotation 0'); await nap(3); await js(`GWScanCamApp.place(1,${box}),1`); await js('window.EY.c={},1'); ok('and upright again', await until(good, 25));
@@ -121,6 +118,14 @@ async function team() {
     await js(`window.EY.c={},GWScanCamApp.open(10,${box}),1`); ok('opens again after coming back', await until(good, 25)); ok('the camera is in use now', busy());
     await js(`setTimeout(function(){location.reload()},30),1`); await nap(4); ok('a reload closes it', !busy()); await again(); shot('98-reloaded');
     sh(`pm revoke ${PK} android.permission.CAMERA`); await start(); await again(); await arm(); await js(`GWScanCamApp.open(1,${box}),1`); await nap(3); await press(/^Don.t allow$/i, 4); ok('refused is told', await until(`/denied/.test(window.EY.s.join())`, 10), await st());
+    return;
+  }
+  if (part.includes('tiny')) {      // print as small as Moto's storage line
+    const hang = f => adb('emu', 'virtualscene-image', 'wall', new URL('./' + f, import.meta.url).pathname); hang('tiny1.png');
+    await js(`window.EY={s:[],c:{},x:0};window.GWCodesOn=function(id,c,i){c.forEach(function(x){window.EY.c[x[0]]=x})};window.GWTextOn=function(id,l,i){window.EY.x=1;window.EY.l=l;window.EY.xi=i};window.GWCamState=function(id,s,m){window.EY.s.push(id+' '+s)},1`);
+    await js(`GWScanCamApp.open(1,12,90,innerWidth-24,330),1`); await nap(6); await press(/^(While using the app|Only this time)$/i, 4); ok('open', await until(`/1 up/.test(window.EY.s.join())`, 25)); await nap(15);
+    // a tiny storage line, sharp to blurred: read or not read, but never wrong
+    for (const f of ['tiny1.png', 'tiny2.png', 'tiny3.png']) { hang(f); await nap(2); let right = 0, wrong = [], how = []; for (let i = 0; i < 10; i++) { await js(`window.EY.x=0;window.EY.l=null;GWScanCamApp.read(1),1`); await until('window.EY.x', 25); const [l, x] = JSON.parse(await js('JSON.stringify([window.EY.l||[],window.EY.xi||{}])')), s = l.map(y => y[0]).filter(y => /\d ?G|[+] ?\d{2}/i.test(y)); how.push((x.fine ? 'close ' : x.strip ? 'strip ' : 'all ') + x.ms + ' ' + s.join('/') + ' {' + l.map(y => y[0] + ' ' + y[1]).join('|').slice(0, 170) + '}'); for (const y of s) { const z = y.match(/\b(\d{1,2}) ?(GB)? ?[+\/] ?(\d{2,3}) ?[GT]B/i); if (z) z[1] + '/' + z[3] === '8/128' ? right++ : wrong.push(y); } } shot('96-' + f); console.log(f, 'storage right', right, 'of 10;', how.join('; ')); ok('tiny storage is never wrong: ' + f, !wrong.length, wrong.join()); if (f === 'tiny1.png') ok('tiny storage is read', right > 0); }
     return;
   }
   if (part.includes('long')) {      // minutes of scanning with text, zoom, shapes: no growing memory, no stop

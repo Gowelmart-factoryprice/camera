@@ -747,7 +747,7 @@ final class Eye {
                             for (int k = 0; l != null && k < l.length(); k++) {
                                 JSONArray o = l.getJSONArray(k);
                                 for (int j = 2; j < 6; j++) o.put(j, o.getInt(j) / 2);
-                                if (same || !SIZE.matcher(o.getString(0)).find()) out.put(o);
+                                if (!SIZE.matcher(o.getString(0)).find() || same && clear(o.getString(0))) out.put(o);
                             }
                             if (out != null) shift(out, lean);
                         } catch (JSONException ignored) { }
@@ -764,11 +764,18 @@ final class Eye {
                     JSONArray o = l.optJSONArray(k);
                     if (o == null || o.optInt(4) < o.optInt(5)) continue;
                     String s = o.optString(0);
-                    if (SIZE.matcher(s).find() && o.optInt(1) >= 70) return;
-                    if (o.optInt(1) < 50) continue;
+                    if (clear(s) && o.optInt(1) >= 70) return;
                     if (COLOUR.matcher(s).find()) at = o; else if (at == null && IMEI.matcher(s).find()) at = o;
                 }
-                if (at == null) return;
+                if (at == null) {
+                    // no such line could be read, but bars are there: the storage mostly stands above the first one
+                    int x0 = w, y0 = h;
+                    for (int k = 0; k < hits; k++) { x0 = Math.min(x0, hx[k]); y0 = Math.min(y0, hy[k]); }
+                    if (hits < 3 || barsAt == 0) return;
+                    tinyMs = SystemClock.elapsedRealtime();
+                    tinyAt = new float[]{x0 / (float) w - .12f, y0 / (float) h - .2f, x0 / (float) w + .6f, y0 / (float) h, ax, ay};
+                    return;
+                }
                 float u = at.optInt(5), x = at.optInt(2), y = at.optInt(3);
                 boolean colour = COLOUR.matcher(at.optString(0)).find();
                 tinyMs = SystemClock.elapsedRealtime();
@@ -940,6 +947,17 @@ final class Eye {
 
     private static final java.util.regex.Pattern SIZE = java.util.regex.Pattern.compile("\\d\\s*[GT][B8]\\b|\\d\\s*[+/]\\s*(64|128|256|512)", java.util.regex.Pattern.CASE_INSENSITIVE),
             COLOUR = java.util.regex.Pattern.compile("\\bCOLOU?R", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** Storage that makes sense: 8+128GB, 8GB/128GB or 12GB, and not 8128GB or 8-120GB. */
+    private static boolean clear(String s) {
+        java.util.regex.Matcher m = NUMBER.matcher(s);
+        boolean any = false;
+        while (m.find()) { if (!SIZES.contains(m.group(2)) || "-".equals(m.group(1))) return false; any = true; }
+        return any;
+    }
+
+    private static final java.util.regex.Pattern NUMBER = java.util.regex.Pattern.compile("(-?)\\s*(\\d+)\\s*[GT]B", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final List<String> SIZES = Arrays.asList("1", "2", "3", "4", "6", "8", "10", "12", "16", "18", "24", "32", "64", "128", "256", "512");
 
     /** The numbers of all storage lines, to compare two readings. */
     private static String sizes(JSONArray l) {
