@@ -1,5 +1,16 @@
 package in.gowelmart.gpscamera;
 
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
+import android.util.SizeF;
+import androidx.annotation.OptIn;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.Camera2Interop;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
+import androidx.camera.core.FocusMeteringResult;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -200,8 +211,8 @@ final class Eye {
             LayoutParams l = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
             l.setMargins(0, 0, Math.round(10 * d), Math.round(10 * d));
             addView(zoom, l);
-            // a little nearer from the start: a box held at arm's length then fills the picture, and the pictures stay sharp because the sensor has more points than are read
-            near = mem.getFloat("near", 1);
+            // 0 = not chosen by a person: fits() finds it once the lens is known
+            near = mem.getFloat("near2", 0);
             zoom(false);
             touch();
             BarcodeReader.Options o = new BarcodeReader.Options();
@@ -244,6 +255,77 @@ final class Eye {
                     .setResolutionStrategy(new ResolutionStrategy(new Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build();
         }
 
+        // ---- focus: the phone's own continuous focus, and what it says about itself ----
+        private volatile int af = -1;
+        private volatile float lens;      // 1 / metres, the larger the nearer; 0 = not told
+        private float nearest;             // the same for the nearest distance that can be sharp
+        private final CameraCaptureSession.CaptureCallback said = new CameraCaptureSession.CaptureCallback() {
+            private int mode = -1;
+            @Override
+            public void onCaptureCompleted(@NonNull CameraCaptureSession s, @NonNull CaptureRequest q, @NonNull TotalCaptureResult o) {
+                Integer a = o.get(CaptureResult.CONTROL_AF_STATE), m = o.get(CaptureResult.CONTROL_AF_MODE);
+                Float d = o.get(CaptureResult.LENS_FOCUS_DISTANCE);
+                af = a == null ? -1 : a;
+                lens = d == null ? 0 : d;
+                if (m != null && m != mode) android.util.Log.i("GoWelMart", "focus mode " + (mode = m) + " nearest " + nearest);
+            }
+        };
+
+        /**
+         * The zoom that shows about 13 cm, a whole label, from a distance at which this lens can be sharp.
+         * Many main cameras can't focus nearer than 10 cm, those with large sensors not nearer than 20 cm: these need more zoom, so that nobody goes too near.
+         */
+        @OptIn(markerClass = ExperimentalCamera2Interop.class)
+        private float fits(CameraInfo i) {
+            try {
+                Camera2CameraInfo c = Camera2CameraInfo.from(i);
+                Float n = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+                float[] f = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                SizeF s = c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                nearest = n == null ? 0 : n;
+                if (nearest <= 0 || f == null || f.length == 0 || s == null) return 1;
+                float wide = 1.3f / nearest * Math.min(s.getWidth(), s.getHeight()) / f[0], z = wide / .13f;
+                android.util.Log.i("GoWelMart", "nearest " + 100 / nearest + " cm, zoom " + z);
+                return z < 1.3f ? 1 : z < 1.8f ? 1.5f : 2;
+            } catch (RuntimeException e) { return 1; }
+        }
+
+        @OptIn(markerClass = ExperimentalCamera2Interop.class)
+        private void listen(Preview.Builder b) { new Camera2Interop.Extender<>(b).setSessionCaptureCallback(said); }
+
+        private long heldTill, tappedAt, blurSince, codeSeen, sharpened;
+
+        /** One focus on a point, held for some seconds; then the continuous focus goes on. */
+        private void focus(float x, float y, boolean finger) {
+            if (cam == null) return;
+            long t = SystemClock.elapsedRealtime();
+            heldTill = t + (finger ? 5000 : 2000);
+            sharpened = t;
+            if (finger) { tappedAt = t; top.aim(x, y); }
+            FocusMeteringAction a = new FocusMeteringAction.Builder(view.getMeteringPointFactory().createPoint(x, y), finger ? FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE : FocusMeteringAction.FLAG_AF).setAutoCancelDuration(finger ? 5 : 2, TimeUnit.SECONDS).build();
+            ListenableFuture<FocusMeteringResult> f = cam.getCameraControl().startFocusAndMetering(a);
+            f.addListener(() -> {
+                boolean good = false;
+                try { good = f.get().isFocusSuccessful(); } catch (Exception ignored) { }
+                if (!over && finger && tappedAt == t) top.aimed(good);
+            }, ContextCompat.getMainExecutor(me));
+        }
+
+        /** After every picture, on the main thread. */
+        private void watch(boolean blurred, boolean code) {
+            long t = SystemClock.elapsedRealtime();
+            if (code) codeSeen = t;
+            if (!blurred || code) { blurSince = 0; top.say(null); return; }
+            if (blurSince == 0) blurSince = t;
+            long l = t - blurSince;
+            // the box moved after the tap: don't keep a focus that is wrong now
+            if (t < heldTill && l > 700 && t - sharpened > 1500) { heldTill = 0; cam.getCameraControl().cancelFocusAndMetering(); }
+            // the continuous focus sometimes stays on the wrong distance: one look by itself, never while the phone is searching
+            if (l > 1000 && t - codeSeen > 1000 && t - sharpened > 4000 && af != CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN && af != CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) focus(vw / 2f, vh / 2f, false);
+            boolean close = nearest > 0 && lens > .85f * nearest;
+            if (l > (close ? 800 : 2500)) top.say(close ? "Too close. Move back a little" : "Not sharp. Move back a little");
+        }
+
         private void bind(boolean calm) throws Exception {
             CameraSelector way = all.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
             CameraInfo i = all.getCameraInfo(way);
@@ -251,6 +333,8 @@ final class Eye {
             Preview.Builder b = new Preview.Builder().setResolutionSelector(size(1440, 1080));
             // in a dim shop phones otherwise take slow pictures, which blur with every move of the hand
             if (i.getSupportedFrameRateRanges().contains(even)) b.setTargetFrameRate(even);
+            listen(b);
+            if (near == 0) near = fits(i); else fits(i);
             Preview p = b.build();
             read = new ImageAnalysis.Builder().setResolutionSelector(calm ? size(1600, 1200) : size(2560, 1920)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
             count = 0;
@@ -288,9 +372,10 @@ final class Eye {
         }
 
         private void zoom(boolean keep) {
+            if (near == 0) return;
             near = Math.max(1, Math.min(6, near));
             zoom.setText(String.format(Locale.ROOT, Math.abs(near - Math.round(near)) < .05f ? "%.0fx" : "%.1fx", near));
-            if (keep) mem.edit().putFloat("near", near).apply();
+            if (keep) mem.edit().putFloat("near2", near).apply();
             if (cam == null) return;
             androidx.camera.core.ZoomState z = cam.getCameraInfo().getZoomState().getValue();
             float most = z == null ? near : z.getMaxZoomRatio();
@@ -308,9 +393,7 @@ final class Eye {
             GestureDetector one = new GestureDetector(me, new GestureDetector.SimpleOnGestureListener() {
                 @Override
                 public boolean onSingleTapUp(@NonNull MotionEvent e) {
-                    if (cam == null) return true;
-                    top.aim(e.getX(), e.getY());
-                    cam.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(view.getMeteringPointFactory().createPoint(e.getX(), e.getY()), FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).setAutoCancelDuration(4, TimeUnit.SECONDS).build());
+                    focus(e.getX(), e.getY(), true);
                     return true;
                 }
             });
@@ -348,6 +431,10 @@ final class Eye {
                 }
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 JSONObject i = how(q, cx, cy, cw, ch, side).put("ms", ms).put("w", Math.round(pw)).put("h", Math.round(ph));
+                boolean code = c.length() > 0;
+                blur = !code && blurred(q, cx, cy, cw, ch);
+                boolean soft = blur;
+                i.put("af", af).put("blur", soft);
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
                 if (count < took.length) took[count] = ms;
                 boolean slow = ++count == took.length && w > 1600 && mid() > 130;
@@ -356,6 +443,7 @@ final class Eye {
                     if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.show(lines);
+                    watch(soft, code);
                     // a phone that needs long for so many points reads smaller pictures from now on
                     if (slow) { mem.edit().putBoolean("calm", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
                 });
@@ -374,7 +462,8 @@ final class Eye {
         private byte[] pic;
 
         private void pick(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
-            if (want) { want = false; tries = 2; best = -1; pic = null; }
+            if (want) { want = false; tries = 2; best = -1; pic = null; waited = 0; }
+            if (blur && ++waited < 10) return;      // a moment for the focus
             ImageProxy.PlaneProxy y = q.getPlanes()[0];
             ByteBuffer d = y.getBuffer();
             int row = y.getRowStride();
@@ -402,6 +491,22 @@ final class Eye {
                 if (over || lean == 0 || l == null || l.length() > 1) { out.lines(l, ms); return; }
                 print(b, a, c, (e + 360 - lean) % 360, (m, t) -> out.lines(m == null || m.length() == 0 ? l : m, ms + t));
             });
+        }
+
+        private boolean blur;
+        private int waited;
+
+        /** Edges that are spread over many points: fine steps are small beside coarse ones, whatever the contrast is. An empty or plain picture is not called blurred. */
+        private boolean blurred(ImageProxy q, int cx, int cy, int cw, int ch) {
+            ImageProxy.PlaneProxy y = q.getPlanes()[0];
+            ByteBuffer d = y.getBuffer();
+            int row = y.getRowStride(), n = 0;
+            long fine = 0, wide = 0;
+            for (int r = ch / 6; r < ch * 5 / 6; r += 12) for (int x = cw / 6, k = (cy + r) * row + cx; x < cw * 5 / 6 - 16; x += 5) {
+                int v = d.get(k + x) & 255, a = v - (d.get(k + x + 2) & 255), b = v - (d.get(k + x + 16) & 255);
+                if (b > 30 || b < -30) { n++; wide += b * b; fine += a * a; }
+            }
+            return n > 400 && fine < wide * .035;
         }
 
         private void ready() { line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }
@@ -485,6 +590,8 @@ final class Eye {
         private final float d;
         private List<float[]> codes = new ArrayList<>();
         private long codesAt, aimAt = -9999, markEnd;
+        private int ring = Color.WHITE;
+        private String words;
         private float ax, ay;
         private int colour;
 
@@ -501,7 +608,11 @@ final class Eye {
             invalidate();
         }
 
-        void aim(float x, float y) { ax = x; ay = y; aimAt = SystemClock.uptimeMillis(); invalidate(); postInvalidateDelayed(900); }
+        void aim(float x, float y) { ax = x; ay = y; ring = Color.WHITE; aimAt = SystemClock.uptimeMillis(); invalidate(); postInvalidateDelayed(2520); }
+
+        void aimed(boolean good) { ring = good ? 0xff4ade80 : 0xffffb020; aimAt = Math.max(aimAt, SystemClock.uptimeMillis() - 1000); invalidate(); postInvalidateDelayed(2520); }
+
+        void say(String s) { if (java.util.Objects.equals(s, words)) return; words = s; setContentDescription(s); invalidate(); }
 
         void mark(int c, int ms) { colour = c; markEnd = SystemClock.uptimeMillis() + ms; invalidate(); postInvalidateDelayed(ms + 20); }
 
@@ -520,7 +631,18 @@ final class Eye {
                     c.drawPath(o, p);
                 }
             }
-            if (t - aimAt < 850) { p.setColor(Color.WHITE); p.setStrokeWidth(2 * d); c.drawCircle(ax, ay, 28 * d, p); }
+            if (t - aimAt < 2500) { p.setColor(ring); p.setStrokeWidth(3 * d); c.drawCircle(ax, ay, 28 * d, p); }
+            if (words != null) {
+                p.setStyle(Paint.Style.FILL);
+                p.setTextSize(17 * d);
+                p.setTextAlign(Paint.Align.CENTER);
+                float half = p.measureText(words) / 2 + 12 * d;
+                p.setColor(0xd0000000);
+                c.drawRoundRect(w / 2 - half, 10 * d, w / 2 + half, 46 * d, 10 * d, 10 * d, p);
+                p.setColor(0xffffe14d);
+                c.drawText(words, w / 2, 34 * d, p);
+                p.setStyle(Paint.Style.STROKE);
+            }
             if (t < markEnd) { p.setColor(colour); p.setStrokeWidth(20 * d); c.drawRect(0, 0, w, h, p); }
         }
     }

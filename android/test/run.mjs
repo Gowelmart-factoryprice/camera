@@ -96,7 +96,7 @@ async function team() {
     await js(`GWScanCamApp.mark('#22c55e',2500),1`); shot('92-green');
     await js(`GWScanCamApp.place(1,12,-100,innerWidth-24,330),1`); await nap(1); shot('93-cut'); await js(`GWScanCamApp.place(1,0,0,0,0),1`); await nap(1); shot('94-hidden');
     await js(`GWScanCamApp.place(1,${box}),1`); await nap(1); const b = ui().match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/), dp = await js('devicePixelRatio'); sh(`input tap ${Math.round(180 * dp)} ${Math.round(+(b ? b[2] : 0) + 250 * dp)}`); shot('95-aim');
-    for (const z of ['1.5x', '2x', '3x', '1x']) { await press(/^Zoom$/, 3); await nap(1); shot('96-zoom-' + z); } ok('zoom button goes round', /text="1x"/.test(ui()));
+    const z0 = (ui().match(/text="([\d.]+x)"/) || [])[1]; for (const z of ['a', 'b', 'c', 'd']) { await press(/^Zoom$/, 3); await nap(1); shot('96-zoom-' + z); } ok('zoom button goes round', !!z0 && ui().includes(`text="${z0}"`), z0);
     await js('window.EY.c={},1'); ok('reads on after all that', await until(good, 20));
     await js('GWScanCamApp.light(true),1'); await nap(1); console.log('states:', await st());
     await js('GWScanCamApp.close(1),1'); await nap(2); ok('closed: camera free', !busy()); shot('97-closed'); await js('window.EY.n=0,1'); await nap(2); ok('no pictures after closing', await js('window.EY.n') === 0);
