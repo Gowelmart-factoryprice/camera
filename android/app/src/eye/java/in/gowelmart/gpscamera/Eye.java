@@ -323,12 +323,12 @@ final class Eye {
                 Float n = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
                 float[] f = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
                 SizeF s = c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
-                nearest = n == null ? 0 : n;
-                if (nearest <= 0 || f == null || f.length == 0 || s == null) return 1;
+                nearest = n == null || n < 2 ? 0 : n;      // less than that is no real answer
+                if (nearest <= 0 || f == null || f.length == 0 || s == null) return 1.5f;
                 float wide = 1.3f / nearest * Math.min(s.getWidth(), s.getHeight()) / f[0], z = wide / .13f;
                 android.util.Log.i("GoWelMart", "nearest " + 100 / nearest + " cm, zoom " + z);
-                return z < 1.3f ? 1 : z < 1.8f ? 1.5f : 2;
-            } catch (RuntimeException e) { return 1; }
+                return z < 1.7f ? 1.5f : 2;      // never 1: people then hold the box too near, and the picture is soft
+            } catch (RuntimeException e) { return 1.5f; }
         }
 
         @OptIn(markerClass = ExperimentalCamera2Interop.class)
@@ -491,7 +491,7 @@ final class Eye {
                 }
                 long first = SystemClock.elapsedRealtime() - t0;
                 JSONObject i = how(q, cx, cy, cw, ch, turn);
-                again(quick, q, cx, cy, cw, ch, turn, c, lines, keys);
+                for (int k = weak ? 1 : 2; k > 0; k--) again(quick, q, cx, cy, cw, ch, turn, c, lines, keys);
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
                 boolean code = c.length() > 0;
@@ -689,6 +689,8 @@ final class Eye {
 
     private final int[] hx = new int[40], hy = new int[40];      // where how() saw bars
     private int hits, vain;
+    private final java.util.Random any = new java.util.Random();
+    private static final int[][] WAYS = {{1, 10}, {3, 6}, {3, 10}, {9, 6}, {1, 3}, {3, 3}};      // rows, twice the sharpening
     private float[] wv, ws, wsum, wo;
     private int[] wp;
     private float[] area;      // the part of the picture with print and bars, x0 y0 x1 y1 from 0 to 1
@@ -716,7 +718,9 @@ final class Eye {
      * is looked at again: twice as wide, the rows a little smoothed, the edges sharpened, the contrast stretched. Only a right IMEI is taken from it.
      */
     private void again(BarcodeReader reader, ImageProxy q, int cx, int cy, int cw, int ch, int turn, JSONArray c, List<float[]> lines, List<String> keys) throws JSONException {
-        for (int i = 0; i < c.length(); i++) if (imei(c.getJSONArray(i).getString(0))) { vain = 0; return; }
+        int have = 0;
+        for (int i = 0; i < c.length(); i++) if (imei(c.getJSONArray(i).getString(0))) have++;
+        if (have > 1) { vain = 0; return; }
         boolean side = turn % 180 != 0;
         int w = side ? ch : cw, h = side ? cw : ch, free = 0;
         int[] left = new int[hits];
@@ -727,7 +731,9 @@ final class Eye {
             if (!known) left[free++] = i;
         }
         if (free == 0 || vain > 14 && vain++ % 3 != 0) return;
-        int at = hy[left[vain % free]], y0 = Math.max(2, at - 64), y1 = Math.min(h - 2, at + 64), rows = y1 - y0, W = w * 2;
+        // worn or soft bars show in one way of looking and not in the other: rows taken together, and how much the edges are sharpened
+        int[] way = WAYS[vain % WAYS.length];
+        int round = way[0] / 2, at = hy[left[any.nextInt(free)]], y0 = Math.max(2, at - 64), y1 = Math.min(h - 2, at + 64), rows = y1 - y0, W = w * 2;
         vain++;
         if (rows < 20) return;
         ImageProxy.PlaneProxy p = q.getPlanes()[0];
@@ -735,35 +741,45 @@ final class Eye {
         int[] to = ways(p.getRowStride(), cx, cy, cw, ch, turn);
         if (wv == null || wv.length != w) { wv = new float[w]; ws = new float[W]; wsum = new float[W + 1]; wo = new float[W * 128]; wp = new int[W * 128]; }
         float[] v = wv, s = ws, sum = wsum, o = wo;
-        int all = W * rows;
-        int[] many = new int[1024];
+        if (W < 320) return;
         for (int r = 0; r < rows; r++) {
             for (int x = 0; x < w; x++) {
                 int a = 0;
-                for (int k = -2; k <= 2; k++) { int y = Math.min(h - 1, y0 + r + k); a += d.get(to[0] + x * to[1] + y * to[2]) & 255; }
-                v[x] = a / 5f;
+                for (int k = -round; k <= round; k++) { int y = Math.max(0, Math.min(h - 1, y0 + r + k)); a += d.get(to[0] + x * to[1] + y * to[2]) & 255; }
+                v[x] = a / (float) way[0];
             }
             for (int x = 0; x < w; x++) { s[2 * x] = v[x]; s[2 * x + 1] = x > 0 && x < w - 2 ? (9 * (v[x] + v[x + 1]) - v[x - 1] - v[x + 2]) / 16 : v[x]; }
             for (int x = 0; x < W; x++) sum[x + 1] = sum[x] + s[x];
             for (int x = 0; x < W; x++) {
                 int a = Math.max(0, x - 6), b = Math.min(W, x + 7);
-                float z = s[x] + 3 * (s[x] - (sum[b] - sum[a]) / (b - a));
-                o[r * W + x] = z;
-                many[Math.max(0, Math.min(1023, Math.round(z) + 384))]++;
+                o[r * W + x] = s[x] + way[1] / 2f * (s[x] - (sum[b] - sum[a]) / (b - a));
             }
         }
-        int cut = all / 50, lo = 0, hi = 1023;
-        for (int a = 0; lo < 1023 && (a += many[lo]) < cut; ) lo++;
-        for (int a = 0; hi > 0 && (a += many[hi]) < cut; ) hi--;
-        lo -= 384;
-        hi -= 384;
-        if (hi - lo < 12) return;
+        // the contrast is stretched piece by piece: a stain or a shadow lies only on a part of the bars
+        int B = 80, m = W / B;
+        float[] lo = new float[m], hi = new float[m];
         int[] px = wp;
-        for (int i = 0; i < all; i++) { int z = Math.max(0, Math.min(255, Math.round((o[i] - lo) * 255 / (hi - lo)))); px[i] = 0xff000000 | z * 0x10101; }
+        for (int r = 0; r < rows; r++) {
+            int q0 = r * W;
+            for (int k = 0; k < m; k++) {
+                float a = 9999, z = -9999;
+                for (int x = Math.max(0, (k - 1) * B), e = Math.min(W, (k + 2) * B); x < e; x++) { float f = o[q0 + x]; if (f < a) a = f; if (f > z) z = f; }
+                lo[k] = a;
+                hi[k] = z;
+            }
+            for (int x = 0; x < W; x++) {
+                float f = Math.max(0, Math.min(m - 1, (x - B / 2f) / B));
+                int k = Math.min(m - 2, (int) f);
+                f -= k;
+                float a = lo[k] + f * (lo[k + 1] - lo[k]), z = hi[k] + f * (hi[k + 1] - hi[k]);
+                int g = Math.max(0, Math.min(255, Math.round((o[q0 + x] - a) * 255 / Math.max(12, z - a))));
+                px[q0 + x] = 0xff000000 | g * 0x10101;
+            }
+        }
         Bitmap b = Bitmap.createBitmap(px, 0, W, W, rows, Bitmap.Config.ARGB_8888);
         for (BarcodeReader.Result x : reader.read(b, new Rect(0, 0, W, rows), 0)) {
             String k = kind(x.getFormat().name()), n = x.getText();
-            if (!"Code128".equals(k) || n == null || !imei(n)) continue;
+            if (!"Code128".equals(k) || n == null || !imei(n) || keys.contains(n)) continue;
             BarcodeReader.Position g = x.getPosition();
             Point tl = g.getTopLeft(), tr = g.getTopRight(), br = g.getBottomRight(), bl = g.getBottomLeft();
             float fw = W, fh = h;
