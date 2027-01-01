@@ -574,7 +574,7 @@ final class Eye {
             long now = SystemClock.elapsedRealtime();
             // sharp bars without a number yet: print waits a moment, so that the whole phone works for the number
             if (want && tries == 0 && barsAt > 0 && now - codeAt > 3000 && now - barsAt < 300) return;
-            if (want) { want = false; tries = barsAt > 0 ? 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
+            if (want) { want = false; tinyNow = tinyAt; tinyAt = null; tries = barsAt > 0 ? 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
             if (blur && ++waited < 10) return;      // a moment for the focus
             int wx = cx, wy = cy, ww = cw, wh = ch;
             boolean lies = turn % 180 != 0;
@@ -582,9 +582,8 @@ final class Eye {
             // bars are there but not both IMEIs: every second look is a quick one at just these lines, because the digits are printed there too
             boolean strip = texts % 2 == 1 && barsAt > 0 && opens > 0 && now - bothAt > 2500;
             // the label was read but not its storage: once more only the lines around the colour, enlarged
-            float[] tz = tinyAt;
-            tinyAt = null;
-            boolean fine = tz != null && now - tinyMs < 3000;
+            float[] tz = tinyNow;
+            boolean fine = tz != null && asks - tinyMs < 3000;
             if (fine) strip = false;
             float[] z = fine ? new float[]{within(tz[0] + goX - tz[4]), within(tz[1] + goY - tz[5]), within(tz[2] + goX - tz[4]), within(tz[3] + goY - tz[5])} : strip ? lines(uw, uh) : area;
             fine &= z[2] - z[0] > .05f && z[3] - z[1] > .02f;
@@ -690,6 +689,7 @@ final class Eye {
         }
 
         private volatile float[] tinyAt;       // x0 y0 x1 y1 and where the picture had moved to
+        private float[] tinyNow;               // the same for the look that is being taken, maybe from two pictures
         private volatile long tinyMs;
 
         private float within(float v) { return Math.max(0, Math.min(1, v)); }
