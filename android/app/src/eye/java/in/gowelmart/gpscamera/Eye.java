@@ -285,7 +285,7 @@ final class Eye {
             long g = 30;
             if (saving && !want && tries == 0) {
                 long l = t - freshAt;
-                if (l > 2500) g = hits > 0 && opens > 0 ? l > 10000 ? 120 : 30 : 200;
+                if (l > 2500) g = hits > 0 && opens > 0 ? l > 10000 ? 120 : 30 : hits > 0 || !known.isEmpty() ? 280 : 200;
                 else if (hits == 0 && known.isEmpty() && t - someAt > 3000) g = 150;      // the phone moves, but no box is there
             }
             if (text.busy && weak) g = Math.max(g, Math.max(130, 4 * cost));

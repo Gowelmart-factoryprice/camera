@@ -71,9 +71,11 @@ async function team() {
     sh(`pm grant ${PK} android.permission.CAMERA`); await start(); await again(); poster(plan.steps[0].label);
     for (const q of plan.open) { await until(`!!document.querySelector(${JSON.stringify(q)})`, 20); await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); await nap(1); }
     await nap(3); ok('the phone\'s own camera runs', /^Zoom$|content-desc="Zoom"/m.test(ui())); shot('a0-open');
+    await js(`(function(){var A=window.LG=[],z=Date.now(),t=window.GWTextOn,r=GWScanCamApp.read;GWScanCamApp.read=function(i){A.push((Date.now()-z)+' asks');return r.call(this,i)};window.GWTextOn=function(k,l,i){A.push((Date.now()-z)+' text '+i.ms+' ms '+(l||[]).map(function(x){return x[0]+' '+x[1]}).join('|').slice(0,150));return t.apply(this,arguments)}})(),1`);
     for (const [i, p] of plan.steps.entries()) {
       if (i) poster(p.label); const t0 = Date.now(), re = new RegExp(p.expect, 'i'); let t = ''; while (Date.now() - t0 < Math.max(40, p.wait || 0) * 1000 && !re.test(t = await box())) await nap(.1);
       const ms = Date.now() - t0; ok(`${p.label} ${p.what || ''}`, re.test(t), `${ms} ms: ${t.replace(/\s+/g, ' ').slice(0, 200)}`); if (re.test(t)) times.push(ms); if (!re.test(t) || i < 3 || p.shot) shot('a' + (i + 1) + '-' + p.label.replace(/\.png/, ''));
+      if (i < 3) console.log('TEXT', p.label, await js(`window.LG.splice(0).join(' ; ')`));
       for (const q of [].concat(p.tap || [])) { const there = await until(`!!document.querySelector(${JSON.stringify(q)})`, p.tapwait || 10); if (there) await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); else ok('button ' + q, false); await nap(.5); }
       if (p.then) { const u = await until(`new RegExp(${JSON.stringify(p.then)},'i').test((document.getElementById('srs')||{}).innerText||'')`, 15); ok('then ' + p.then, u, (await box()).replace(/\s+/g, ' ').slice(0, 200)); }
     }
