@@ -352,7 +352,7 @@ final class Eye {
                 boolean slow = ++count == took.length && w > 1600 && mid() > 130;
                 me.runOnUiThread(() -> {
                     if (over) return;
-                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
+                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.show(lines);
                     // a phone that needs long for so many points reads smaller pictures from now on
@@ -396,6 +396,8 @@ final class Eye {
                 if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms))); } catch (JSONException ignored) { }
             }));
         }
+
+        private void ready() { line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }
 
         private long mid() { long[] t = took.clone(); Arrays.sort(t); return t[t.length / 2]; }
 
