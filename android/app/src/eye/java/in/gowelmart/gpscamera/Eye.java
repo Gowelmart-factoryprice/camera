@@ -358,7 +358,7 @@ final class Eye {
         private void watch(boolean blurred, boolean code, float x, float y, boolean bars) {
             long t = SystemClock.elapsedRealtime();
             if (code) codeSeen = t;
-            if (!blurred || code) { blurSince = 0; top.say(null); return; }
+            if (!blurred || code) { blurSince = 0; top.say(tilt ? "Bright spot. Tilt the box a little" : null); return; }
             if (blurSince == 0) blurSince = t;
             long l = t - blurSince;
             // the box moved after the tap: don't keep a focus that is wrong now
@@ -410,6 +410,7 @@ final class Eye {
         }
 
         private boolean asked, mine;      // asked = the light is no longer switched by itself in this opening, mine = it was
+        private boolean tilt;
         private long darkSince, barsSince, litAt;
         private volatile long shutter;
 
@@ -431,7 +432,9 @@ final class Eye {
             int kept = mem.getInt("lamp", 0);
             if (!asked && kept != 0) { asked = true; if (kept == 1) light(true); return; }
             if (imei || !bars) barsSince = 0; else if (barsSince == 0) barsSince = t;
-            if (mine && lit && glare > .2 && barsSince != 0 && t - litAt > 2000 && t - barsSince > 2000) { mine = false; light(false); return; }
+            if (mine && lit && glare > .12 && barsSince != 0 && t - litAt > 2000 && t - barsSince > 2000) { mine = false; light(false); return; }
+            // one bright spot hides a part of the label: another angle moves it away
+            tilt = lit && glare > .015 && barsSince != 0 && t - barsSince > 1500;
             if (asked) return;
             if (m >= 50 && shutter < 20000000) darkSince = 0; else if (darkSince == 0) darkSince = t;
             if (darkSince != 0 && t - darkSince > 800 || barsSince != 0 && t - barsSince > 1000) { asked = mine = true; litAt = t; light(true); }
@@ -439,6 +442,12 @@ final class Eye {
 
         void light(boolean on) {
             if (cam == null || !cam.getCameraInfo().hasFlashUnit()) return;
+            try {      // half the light where the phone can do it, and a darker picture with it: the bright spot on shiny labels stays small
+                CameraInfo c = cam.getCameraInfo();
+                if (c.isTorchStrengthSupported()) cam.getCameraControl().setTorchStrengthLevel(Math.max(1, c.getMaxTorchStrengthLevel() / 2));
+                androidx.camera.core.ExposureState e = c.getExposureState();
+                if (e.isExposureCompensationSupported()) cam.getCameraControl().setExposureCompensationIndex(on ? Math.max(e.getExposureCompensationRange().getLower(), (int) Math.round(-1 / e.getExposureCompensationStep().doubleValue())) : 0);
+            } catch (RuntimeException e) { android.util.Log.w("GoWelMart", "light: " + e); }
             ListenableFuture<Void> f = cam.getCameraControl().enableTorch(on);
             f.addListener(() -> { if (over) return; lit = on; lamp.setTextColor(on ? 0xffffe14d : Color.WHITE); tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
         }
