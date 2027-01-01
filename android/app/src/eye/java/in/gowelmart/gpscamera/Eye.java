@@ -312,7 +312,7 @@ final class Eye {
         }
 
         /** After every picture, on the main thread. */
-        private void watch(boolean blurred, boolean code) {
+        private void watch(boolean blurred, boolean code, float x, float y, boolean bars) {
             long t = SystemClock.elapsedRealtime();
             if (code) codeSeen = t;
             if (!blurred || code) { blurSince = 0; top.say(null); return; }
@@ -321,7 +321,7 @@ final class Eye {
             // the box moved after the tap: don't keep a focus that is wrong now
             if (t < heldTill && l > 700 && t - sharpened > 1500) { heldTill = 0; cam.getCameraControl().cancelFocusAndMetering(); }
             // the continuous focus sometimes stays on the wrong distance: one look by itself, never while the phone is searching
-            if (l > 1000 && t - codeSeen > 1000 && t - sharpened > 4000 && af != CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN && af != CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) focus(vw / 2f, vh / 2f, false);
+            if (l > (bars ? 500 : 900) && t - codeSeen > 900 && t - sharpened > 3500 && af != CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN && af != CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) focus(x * vw, y * vh, false);
             boolean close = nearest > 0 && lens > .85f * nearest;
             if (l > (close ? 800 : 2500)) top.say(close ? "Too close. Move back a little" : "Not sharp. Move back a little");
         }
@@ -443,7 +443,7 @@ final class Eye {
                     if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.show(lines);
-                    watch(soft, code);
+                    watch(soft, code, (float) i.optDouble("ax", .5), (float) i.optDouble("ay", .5), i.optInt("st") > 1);
                     // a phone that needs long for so many points reads smaller pictures from now on
                     if (slow) { mem.edit().putBoolean("calm", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
                 });
@@ -484,17 +484,20 @@ final class Eye {
             boolean side = pt % 180 != 0;
             int w = side ? ph : pw, h = side ? pw : ph, lean = Math.floorMod(Math.round(angle / 90f) * 90, 360), a = pw, c = ph, e = pt;
             Read.Out out = (l, ms) -> me.runOnUiThread(() -> {
+                if (!over && l != null && !turnedText) top.print(l, w, h);
                 if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms))); } catch (JSONException ignored) { }
             });
             // nothing in an upright box: once more, turned the way the barcodes lie
+            turnedText = false;
             print(b, a, c, e, (l, ms) -> {
                 if (over || lean == 0 || l == null || l.length() > 1) { out.lines(l, ms); return; }
-                print(b, a, c, (e + 360 - lean) % 360, (m, t) -> out.lines(m == null || m.length() == 0 ? l : m, ms + t));
+                print(b, a, c, (e + 360 - lean) % 360, (m, t) -> { turnedText = m != null && m.length() > 0; out.lines(turnedText ? m : l, ms + t); });
             });
         }
 
         private boolean blur;
         private int waited;
+        private volatile boolean turnedText;      // its places belong to a turned picture
 
         /** Edges that are spread over many points: fine steps are small beside coarse ones, whatever the contrast is. An empty or plain picture is not called blurred. */
         private boolean blurred(ImageProxy q, int cx, int cy, int cw, int ch) {
@@ -545,7 +548,8 @@ final class Eye {
         int row = y.getRowStride(), w = side ? ch : cw, h = side ? cw : ch, n = 0, st = 0;
         long sum = 0, white = 0;
         int dy = Math.max(14, Math.round(h / 90f));
-        int[] T = new int[w / 2 + 1];
+        int[] T = new int[w / 2 + 1], cell = new int[49];
+        float bx = 0, by = 0;
         for (int r = Math.round(h * .12f); r < h * .88f; r += Math.max(6, Math.round(h / 60f))) {
             int p = -1, up = 0, turns = 0;
             for (int x = Math.round(w * .05f); x < w * .95f; x += 2) {
@@ -555,14 +559,21 @@ final class Eye {
                 if (v > 250) white++;
                 if (p >= 0) {
                     int k = v - p > 28 ? 1 : p - v > 28 ? -1 : 0;
-                    if (k != 0 && k != up) { up = k; T[turns++] = x; }
+                    if (k != 0 && k != up) { up = k; T[turns++] = x; cell[r * 7 / h * 7 + x * 7 / w]++; }
                 }
                 p = v;
             }
-            for (int z = 0; z + 14 < turns; z += 5) if (T[z + 14] - T[z] < 180 && bars(d, row, cx, cy, w, h, side, r, dy, T[z]) && bars(d, row, cx, cy, w, h, side, r + dy, dy, T[z])) { st++; break; }
+            for (int z = 0; z + 14 < turns; z += 5) if (T[z + 14] - T[z] < 180 && bars(d, row, cx, cy, w, h, side, r, dy, T[z]) && bars(d, row, cx, cy, w, h, side, r + dy, dy, T[z])) { st++; bx += T[z] + 90; by += r; break; }
         }
         n = Math.max(1, n);
-        return new JSONObject().put("m", sum / n).put("g", Math.round(1000d * white / n) / 1000d).put("st", st);
+        // what the focus goes to: bars, also when they can't be read yet, else the densest print, else the middle
+        double[] at = {.5, .5};
+        if (st > 1) { at[0] = bx / st / w; at[1] = by / st / h; }
+        else {
+            int m = 24;
+            for (int k = 0; k < 49; k++) if (cell[k] > m) { m = cell[k]; at[0] = (k % 7 + .5) / 7; at[1] = (k / 7 + .5) / 7; }
+        }
+        return new JSONObject().put("m", sum / n).put("g", Math.round(1000d * white / n) / 1000d).put("st", st).put("ax", at[0]).put("ay", at[1]);
     }
 
     /** A barcode looks the same a little further down (moved a bit sideways when it is tilted), print does not. Same as bars() of lib/scan/reader.js. */
@@ -608,6 +619,24 @@ final class Eye {
             invalidate();
         }
 
+        private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("\\d\\s*(GB|TB)\\b|\\d/(64|128|256|512)\\b|\\b(SAMSUNG|GALAXY|REDMI|POCO|XIAOMI|REALME|VIVO|OPPO|IQOO|MOTOROLA|MOTO|NOTHING|ONEPLUS|INFINIX|TECNO|LAVA|NOKIA|ITEL|HONOR|IPHONE|AI\\+|TESTPHONE"
+                + "|BLACK|WHITE|BLUE|GREEN|GR[AE]Y|SILVER|GOLD|GOLDEN|PURPLE|RED|PINK|VIOLET|LAVENDER|TITANIUM|BRONZE|ORANGE|YELLOW|CYAN|MINT|BROWN|MAROON|COPPER|BEIGE)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+        private final List<float[]> words2 = new ArrayList<>();
+        private long printAt = -9999;
+
+        /** A frame on the lines that look like the name, the storage or the colour. Only for the eye: what they mean is decided by the page. */
+        void print(JSONArray l, int w, int h) {
+            words2.clear();
+            for (int i = 0; i < l.length(); i++) {
+                JSONArray a = l.optJSONArray(i);
+                if (a == null || a.optString(0).length() > 40 || !LABEL.matcher(a.optString(0)).find()) continue;
+                words2.add(new float[]{(float) a.optDouble(2) / w, (float) a.optDouble(3) / h, (float) (a.optDouble(2) + a.optDouble(4)) / w, (float) (a.optDouble(3) + a.optDouble(5)) / h});
+            }
+            printAt = SystemClock.uptimeMillis();
+            invalidate();
+            postInvalidateDelayed(920);
+        }
+
         void aim(float x, float y) { ax = x; ay = y; ring = Color.WHITE; aimAt = SystemClock.uptimeMillis(); invalidate(); postInvalidateDelayed(2520); }
 
         void aimed(boolean good) { ring = good ? 0xff4ade80 : 0xffffb020; aimAt = Math.max(aimAt, SystemClock.uptimeMillis() - 1000); invalidate(); postInvalidateDelayed(2520); }
@@ -630,6 +659,11 @@ final class Eye {
                     o.close();
                     c.drawPath(o, p);
                 }
+            }
+            if (t - printAt < 900) {
+                p.setColor(0xff4ade80);
+                p.setStrokeWidth(3 * d);
+                for (float[] q : words2) c.drawRoundRect(q[0] * w - 3 * d, q[1] * h - 3 * d, q[2] * w + 3 * d, q[3] * h + 3 * d, 4 * d, 4 * d, p);
             }
             if (t - aimAt < 2500) { p.setColor(ring); p.setStrokeWidth(3 * d); c.drawCircle(ax, ay, 28 * d, p); }
             if (words != null) {
