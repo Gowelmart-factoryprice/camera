@@ -520,10 +520,11 @@ final class Eye {
                 }
                 long first = SystemClock.elapsedRealtime() - t0;
                 JSONObject i = how(q, cx, cy, cw, ch, turn);
+                moved(q, cx, cy, cw, ch, turn);
                 long tl = SystemClock.elapsedRealtime();
                 // a strong phone looks as often as fits into 70 ms, at other places and in other ways
                 for (int k = weak ? 1 : 6, v = -1; k > 0 && v != vain && (k > 4 || SystemClock.elapsedRealtime() - tl < 70); k--) { v = vain; again(quick, q, cx, cy, cw, ch, turn, c, lines, keys); }
-                moved(q, cx, cy, cw, ch, turn);
+
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
                 boolean code = c.length() > 0;
@@ -640,7 +641,6 @@ final class Eye {
         }
 
         private volatile long bothAt = -9999;  // both IMEIs were read from bars
-        private volatile float goX, goY;       // how far the picture has moved since the start, in widths and heights
         private float atX, atY;
         private float[] wasX, wasY;
 
@@ -993,16 +993,42 @@ final class Eye {
         Bitmap b = Bitmap.createBitmap(px, 0, W, W, rows, Bitmap.Config.ARGB_8888);
         for (BarcodeReader.Result x : reader.read(b, new Rect(0, 0, W, rows), 0)) {
             String k = kind(x.getFormat().name()), n = x.getText();
-            if (!"Code128".equals(k) || n == null || !imei(n) || keys.contains(n)) continue;
+            if (!"Code128".equals(k) || n == null || n.length() != 15 || keys.contains(n)) continue;
             BarcodeReader.Position g = x.getPosition();
             Point tl = g.getTopLeft(), tr = g.getTopRight(), br = g.getBottomRight(), bl = g.getBottomLeft();
             float fw = W, fh = h;
+            if (!trusted(n, (tl.x + br.x) / 2f / fw, (y0 + (tl.y + br.y) / 2f) / fh)) continue;
             c.put(new JSONArray().put(n).put(k).put((tl.x + br.x) / 2f / fw).put((y0 + (tl.y + br.y) / 2f) / fh).put(Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, (tr.x - tl.x) / 2f)))));
             lines.add(new float[]{tl.x / fw, (y0 + tl.y) / fh, tr.x / fw, (y0 + tr.y) / fh, br.x / fw, (y0 + br.y) / fh, bl.x / fw, (y0 + bl.y) / fh});
             keys.add(n);
             vain = 0;
         }
         b.recycle();
+    }
+
+    private static final class Vote { String n; int c; float x, y; long at; }
+    private final List<Vote> votes = new ArrayList<>();
+    private volatile float goX, goY;       // how far the picture has moved since the start, in widths and heights
+
+    /** Sharpened small bars are now and then read wrong with both check digits right, a few times among many right ones. So a number counts only after some equal readings, and when hardly any other was read at its place. */
+    private boolean trusted(String n, float x, float y) {
+        long t = SystemClock.elapsedRealtime();
+        x -= goX;
+        y -= goY;
+        Vote me = null;
+        int other = 0;
+        for (int i = votes.size() - 1; i >= 0; i--) {
+            Vote v = votes.get(i);
+            if (t - v.at > 4000) { votes.remove(i); continue; }
+            if (v.n.equals(n)) me = v;
+            else if (Math.abs(v.x - x) < .2f && Math.abs(v.y - y) < .035f) other = Math.max(other, v.c);
+        }
+        if (me == null) { me = new Vote(); me.n = n; votes.add(me); }
+        me.c++;
+        me.x = x;
+        me.y = y;
+        me.at = t;
+        return imei(n) && me.c >= (Runtime.getRuntime().availableProcessors() <= 4 ? 3 : 4) && me.c >= 3 * other;
     }
 
     /** How the picture is, for the page's advice, counted like lib/scan/reader.js: m = brightness, g = share of pure white, st = rows that look like a barcode. */
