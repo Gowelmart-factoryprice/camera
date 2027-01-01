@@ -71,8 +71,9 @@
       var at = function (x, y, w, h) { return { x: x, y: y, w: w, h: h, vw: window.innerWidth }; };
       window.GWScanCamApp = {
         v: function () { return 2; },
-        open: function (id, x, y, w, h) { last = id; eye(id, 'open', at(x, y, w, h)); },
-        place: function (id, x, y, w, h) { eye(id, 'place', at(x, y, w, h)); },
+        looks: 1,      // open and place take a sixth value: { r: round corners, light: the app's own light button, shape: a button that answers with the state 'shape' }
+        open: function (id, x, y, w, h, o) { last = id; eye(id, 'open', at(x, y, w, h, o)); },
+        place: function (id, x, y, w, h, o) { eye(id, 'place', at(x, y, w, h, o)); },
         read: function (id) { eye(id, 'text'); },
         light: function (on) { eye(last, 'light', { on: !!on }); },
         mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },

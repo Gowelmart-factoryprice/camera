@@ -1,6 +1,8 @@
 package in.gowelmart.gpscamera;
 
 import android.graphics.Bitmap;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
 import java.util.HashMap;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -129,6 +131,7 @@ final class Eye {
     void place(int n, JSONObject at) {
         if (now == null || now.n != n) return;
         double k = web.getWidth() / Math.max(1, at.optDouble("vw", 1));
+        now.looks((float) (at.optDouble("r", 0) * k), at.optBoolean("light"), at.optBoolean("shape"));
         int x = (int) Math.round(at.optDouble("x") * k), y = (int) Math.round(at.optDouble("y") * k), w = (int) Math.round(at.optDouble("w") * k), h = (int) Math.round(at.optDouble("h") * k);
         Rect r = new Rect(x, y, x + w, y + h);
         boolean seen = w > 0 && h > 0 && r.intersect(0, 0, web.getWidth(), web.getHeight());
@@ -171,7 +174,9 @@ final class Eye {
         final Top top;
         private final Told told;
         private final PreviewView view;
-        private final TextView zoom;
+        private final TextView zoom, lamp, shape;
+        private float corner;
+        private boolean lit, hasLamp;
         private final LifecycleRegistry life = new LifecycleRegistry(this);
         private final ExecutorService line = Executors.newSingleThreadExecutor();
         private final BarcodeReader reader, flat, quick;
@@ -199,21 +204,18 @@ final class Eye {
             in.addView(top = new Top(me), new LayoutParams(-1, -1));
             addView(in, new LayoutParams(-1, -1));
             float d = getResources().getDisplayMetrics().density;
-            zoom = new TextView(me);
-            zoom.setTextColor(Color.WHITE);
-            zoom.setTextSize(16);
-            zoom.setGravity(Gravity.CENTER);
-            zoom.setMinWidth(Math.round(58 * d));
-            zoom.setMinHeight(Math.round(44 * d));
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xb0000000);
-            g.setCornerRadius(10 * d);
-            zoom.setBackground(g);
-            zoom.setContentDescription("Zoom");
+            zoom = round("Zoom", 0, d);
             zoom.setOnClickListener(v -> { near = near < 1.4f ? 1.5f : near < 1.9f ? 2 : near < 2.9f ? 3 : 1; zoom(true); });
-            LayoutParams l = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
-            l.setMargins(0, 0, Math.round(10 * d), Math.round(10 * d));
-            addView(zoom, l);
+            lamp = round("Light", 1, d);
+            lamp.setText("\u26A1\uFE0E");
+            lamp.setOnClickListener(v -> { asked = true; light(!lit); });
+            shape = round("Shape", 2, d);
+            shape.setText("\u2922");
+            shape.setOnClickListener(v -> tell("shape", null, null));
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
+            });
             // 0 = not chosen by a person: fits() finds it once the lens is known
             near = mem.getFloat("near2", 0);
             zoom(false);
@@ -223,6 +225,35 @@ final class Eye {
             flat = look(false, reader.getOptions().getFormats());
             quick = look(false, EnumSet.of(BarcodeReader.Format.CODE_128));
             life.setCurrentState(Lifecycle.State.CREATED);
+        }
+
+        // a round button on the picture, counted from the lower right corner
+        private TextView round(String name, int place, float d) {
+            TextView b = new TextView(me);
+            int s = Math.round(48 * d), gap = Math.round(10 * d);
+            b.setTextColor(Color.WHITE);
+            b.setTextSize(place == 0 ? 14 : 20);
+            b.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(0x99000000);
+            b.setBackground(g);
+            b.setContentDescription(name);
+            if (place > 0) b.setVisibility(GONE);
+            LayoutParams l = new LayoutParams(s, s, Gravity.BOTTOM | Gravity.RIGHT);
+            l.setMargins(0, 0, gap + place * (s + gap), gap);
+            addView(b, l);
+            return b;
+        }
+
+        /** What the page wants to see: rounded corners, and the buttons that it does not draw itself. */
+        void looks(float r, boolean light, boolean form) {
+            if (r != corner) { corner = r; setClipToOutline(r > 0); invalidateOutline(); }
+            hasLamp = light;
+            lamp.setVisibility(light && cam != null && cam.getCameraInfo().hasFlashUnit() ? VISIBLE : GONE);
+            shape.setVisibility(form ? VISIBLE : GONE);
+            ((LayoutParams) shape.getLayoutParams()).gravity = Gravity.TOP | Gravity.RIGHT;
+            ((LayoutParams) shape.getLayoutParams()).setMargins(0, Math.round(10 * getResources().getDisplayMetrics().density), Math.round(10 * getResources().getDisplayMetrics().density), 0);
         }
 
         private BarcodeReader look(boolean all, java.util.Set<? extends BarcodeReader.Format> kinds) {
@@ -354,6 +385,7 @@ final class Eye {
             cam = all.bindToLifecycle(this, way, p, read);
             turned();
             zoom(false);
+            if (hasLamp && cam.getCameraInfo().hasFlashUnit()) lamp.setVisibility(VISIBLE);
             cam.getCameraInfo().getCameraState().observe(this, s -> {
                 CameraState.StateError e = s.getError();
                 if (e == null || over) return;
@@ -388,7 +420,7 @@ final class Eye {
         void light(boolean on) {
             if (cam == null || !cam.getCameraInfo().hasFlashUnit()) return;
             ListenableFuture<Void> f = cam.getCameraControl().enableTorch(on);
-            f.addListener(() -> { if (!over) tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
+            f.addListener(() -> { if (over) return; lit = on; lamp.setTextColor(on ? 0xffffe14d : Color.WHITE); tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
         }
 
         private void zoom(boolean keep) {
