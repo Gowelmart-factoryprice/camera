@@ -400,18 +400,20 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     q.shadowColor = 'rgba(0,0,0,.75)'; q.shadowBlur = 5*u; q.shadowOffsetY = 1.5*u; T.forEach(function(l){ y += l[4]*u; q.font = font(l[1], l[3], u); q.fillStyle = l[2]; q.fillText(l[0], X+p, y); y += l[1]*1.12*u; });
     q.shadowColor = 'transparent'; q.shadowBlur = q.shadowOffsetY = 0; if (x.map && x.map.e && g) mapDraw(q, x.map, g, m, H-m-mz, mz); q.restore(); return { x:m, y:Y-th, w:all, h:h+th };
   }
+  // how far the panel stands above the picture's lower edge: chat apps show a tall picture only as its middle 3:4 part until it is opened, and write the time over the lower edge of the others. The purchase page's under() has the same rule: change both
+  function low(W, H){ return Math.round(Math.max((H-W*4/3)/2, W*.08)); }
   // the same panel over the moving picture, in the same place; where the buttons lie over the picture it stands above them
   function pnl(){
     var c = $('pn'), dpr = Math.min(3, devicePixelRatio||1), W = Math.round(FR.w*dpr), H = Math.round(FR.h*dpr), w = clk(), d = w.ms, g = best(Date.now()), a = $('i2'), yg = young(), ok = g && LA && LA.a && far(LA, g) <= (rec ? 40 : 25) && !(g.r > 200); if (!st || W < 50){ c.hidden = true; return; } c.hidden = false;
     // only as high as the panel can get
-    var k = Math.min(H, Math.round(Math.min(W, H*1.1)*.75)); if (c.width!==W || c.height!==k){ c.width = W; c.height = k; } c.style.bottom = FR.lift+'px'; var q = c.getContext('2d'); q.clearRect(0, 0, W, k); q.save(); q.translate(0, k-H);
-    var b = panel(q, { ms:d, un:yg ? 2 : w.un, g:g, ad:ok ? LA.a : '', nr:ok ? LA.n : '', shop:ok && LA.shop, map:g && mapOn() ? mapHas(g) : null, note:mapU && mapOn() && g && !mapHas(g) && !/used up/.test(a.textContent) ? 'Today\'s small maps are used up. New ones from '+again()+'.' : '', msg:ok ? '' : a.textContent, bad:/w/.test(a.className) }, W, H, yg ? 'Checking the time...' : dmy(d)+'   '+(vid ? hms(d) : hm(d)), FR.wide ? FR.wide*dpr : 0); q.restore(); $('zm').style.bottom = Math.round(FR.y+FR.lift+(H-b.y)/dpr+10)+'px';
+    var k = Math.min(H, Math.round(Math.min(W, H*1.1)*.75)); if (c.width!==W || c.height!==k){ c.width = W; c.height = k; } var lf = Math.max(FR.lift, low(W, H)/dpr); c.style.bottom = lf+'px'; var q = c.getContext('2d'); q.clearRect(0, 0, W, k); q.save(); q.translate(0, k-H);
+    var b = panel(q, { ms:d, un:yg ? 2 : w.un, g:g, ad:ok ? LA.a : '', nr:ok ? LA.n : '', shop:ok && LA.shop, map:g && mapOn() ? mapHas(g) : null, note:mapU && mapOn() && g && !mapHas(g) && !/used up/.test(a.textContent) ? 'Today\'s small maps are used up. New ones from '+again()+'.' : '', msg:ok ? '' : a.textContent, bad:/w/.test(a.className) }, W, H, yg ? 'Checking the time...' : dmy(d)+'   '+(vid ? hms(d) : hm(d)), FR.wide ? FR.wide*dpr : 0); q.restore(); $('zm').style.bottom = Math.round(FR.y+lf+(H-b.y)/dpr+10)+'px';
   }
   function hms(d){ return hm(d).replace(' ', ':'+n2(ind(d).getUTCSeconds())+' '); }
   function under(x){
     var g = x.g, d = new Date(x.ms), go = function(max){
       var r = x.raw, sw = x.q%2, iw = sw ? r.h : r.w, ih = sw ? r.w : r.h, k = Math.min(1, max/Math.max(iw, ih)), W = Math.round(iw*k), H = Math.round(ih*k), c = document.createElement('canvas'), q = c.getContext('2d'); c.width = W; c.height = H;
-      q.save(); q.translate(W/2, H/2); q.rotate(x.q*Math.PI/2); q.drawImage(r.e, r.x||0, r.y||0, r.w, r.h, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore(); panel(q, x, W, H, dmy(d)+'   '+hm(d));
+      q.save(); q.translate(W/2, H/2); q.rotate(x.q*Math.PI/2); q.drawImage(r.e, r.x||0, r.y||0, r.w, r.h, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore(); q.translate(0, -low(W, H)); panel(q, x, W, H, dmy(d)+'   '+hm(d));
       return blobOf(c, .92).then(function(b){ c.width = c.height = 0; return b; }); };
     return go(4096).catch(function(){ return go(2048); }).then(function(b){ return new File([b.slice(0, 2), exif(d, g), b.slice(2)], x.name, { type:'image/jpeg', lastModified:x.ms }); });
   }
@@ -443,7 +445,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     var now = function(){ var w = clk(), g = best(Date.now()), ok = g && LA && LA.a && far(LA, g) <= 40, d = w.ms; if (g) R.g = g; if (ok){ R.ad = LA.a; R.shop = LA.shop; } return { x:{ ms:d, un:w.un, g:g, ad:ok ? LA.a : '', nr:ok ? LA.n : '', shop:ok && LA.shop, map:g && mapOn() ? mapHas(g) : null }, w:dmy(d)+'   '+hms(d) }; };
     c.width = W; c.height = H;
     // the panel is drawn once a second on its own canvas and laid over every picture
-    var pc = document.createElement('canvas'), pq = pc.getContext('2d'), pb; pc.width = W; pc.height = H; var strip = function(){ var o = now(); pq.clearRect(0, 0, W, H); pb = panel(pq, o.x, W, H, o.w); pb.y = Math.max(0, Math.floor(pb.y)); };
+    var pc = document.createElement('canvas'), pq = pc.getContext('2d'), pb; pc.width = W; pc.height = H; var strip = function(){ var o = now(); pq.clearRect(0, 0, W, H); pq.save(); pq.translate(0, -low(W, H)); pb = panel(pq, o.x, W, H, o.w); pq.restore(); pb.y = Math.max(0, Math.floor(pb.y-low(W, H))); };
     var frame = function(){ if (!v.videoWidth) return; var s = Math.floor(clk().ms/1000); if (s!==R.sc){ R.sc = s; strip(); } var t = part2(v.videoWidth, v.videoHeight, vw/vh); q.save(); q.translate(W/2, H/2); q.rotate(q0*Math.PI/2); q.drawImage(v, t.x, t.y, t.w, t.h, -(sw ? H : W)/2, -(sw ? W : H)/2, sw ? H : W, sw ? W : H); q.restore(); q.drawImage(pc, 0, pb.y, W, H-pb.y, 0, pb.y, W, H-pb.y); };
     frame(); var cs = c.captureStream(30), A = st.getAudioTracks().filter(function(t){ return t.readyState==='live'; }), m;
     var next = function(){ if (R.dead || R.end) return; R.dead = 1; R.off(); put('gwcam_novid', bad.concat(L[i]).filter(Boolean).join('|')); if (rec===R) rec = null; try{ m && m.state!=='inactive' && m.stop(); }catch(e){} face(); if (st) recGo(0); };
