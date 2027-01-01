@@ -52,6 +52,7 @@ dependencies {
         add(f + 'Implementation', 'androidx.camera:camera-lifecycle:1.5.2')
         add(f + 'Implementation', 'androidx.camera:camera-view:1.5.2')
         add(f + 'Implementation', 'io.github.zxing-cpp:android:3.1.1')
+        add(f + 'Implementation', 'com.google.mlkit:text-recognition:16.0.1')      // printed text (Read.java), with its model inside: works without internet and Play services
     }
 }
 configurations.configureEach { exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'; exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8' }

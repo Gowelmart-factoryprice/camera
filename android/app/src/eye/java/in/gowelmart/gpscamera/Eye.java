@@ -79,11 +79,19 @@ final class Eye {
         mem = a.getSharedPreferences("app", Context.MODE_PRIVATE);
     }
 
+    private static final String BAD = "eyeBad" + BuildConfig.VERSION_CODE;
+
+    private static void no(Told t) { try { t.tell(new JSONObject().put("s", "busy")); } catch (JSONException ignored) { } }
+
     // ---- what the page asks for, all on the main thread. n = the page's number of this opening ----
     void open(int n, View web, JSONObject at, Told t) {
         if (now != null) now.end(null);
         this.web = web;
-        now = new Look(n, t);
+        // the app was closed twice in the middle of opening this camera: on this phone the page goes on with the web camera
+        int bad = mem.getInt(BAD, 0);
+        if (bad >= 2) { no(t); return; }
+        mem.edit().putInt(BAD, bad + 1).commit();
+        try { now = new Look(n, t); } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "eye: " + e); no(t); return; }
         root.addView(now, root.indexOfChild(web) + 1, new FrameLayout.LayoutParams(0, 0));
         place(n, at);
         now.start();
@@ -115,6 +123,9 @@ final class Eye {
         now.setLayoutParams(o);
     }
 
+    /** One sharp picture is read for printed text. Answer: { id, l, i }. */
+    void text(int n) { if (now != null && now.n == n) now.want = true; }
+
     void light(int n, boolean on) { if (now != null && now.n == n) now.light(on); }
 
     void mark(int colour, int ms) { if (now != null) now.top.mark(colour, ms); }
@@ -140,6 +151,8 @@ final class Eye {
         private Camera cam;
         private ImageAnalysis read;
         private boolean up;
+        volatile boolean want;
+        private final Read text = new Read();
         private float near;
         private volatile boolean over;
         private volatile int vw, vh;
@@ -325,15 +338,49 @@ final class Eye {
                 boolean slow = ++count == took.length && w > 1600 && mid() > 130;
                 me.runOnUiThread(() -> {
                     if (over) return;
-                    if (!up) { up = true; tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
+                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) text.warm(); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.show(lines);
                     // a phone that needs long for so many points reads smaller pictures from now on
                     if (slow) { mem.edit().putBoolean("calm", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
                 });
-            } catch (Exception e) {
+                if (want || tries > 0) pick(q, cx, cy, cw, ch, turn);
+                wrong = 0;
+            } catch (Exception | LinkageError | OutOfMemoryError e) {
                 android.util.Log.w("GoWelMart", "picture: " + e);
+                if (++wrong == 5) me.runOnUiThread(() -> end("busy"));
             }
+        }
+
+        // ---- printed text: the sharpest of three pictures, on a thread of its own ----
+        private int wrong, tries, pw, ph, pt;
+        private long best;
+        private byte[] pic;
+
+        private void pick(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
+            if (want) { want = false; tries = 3; best = -1; pic = null; }
+            ImageProxy.PlaneProxy y = q.getPlanes()[0];
+            ByteBuffer d = y.getBuffer();
+            int row = y.getRowStride();
+            long s = 0;
+            for (int r = ch / 8; r < ch * 7 / 8; r += 9) for (int x = cw / 8, k = (cy + r) * row + cx; x < cw * 7 / 8; x += 3) { int v = (d.get(k + x) & 255) - (d.get(k + x + 1) & 255); s += v * v; }
+            if (s > best) {
+                best = s;
+                if (pic == null || pw != cw || ph != ch) { pic = new byte[cw * ch * 3 / 2]; Arrays.fill(pic, cw * ch, pic.length, (byte) 128); }
+                pw = cw;
+                ph = ch;
+                pt = turn;
+                for (int r = 0; r < ch; r++) { d.position((cy + r) * row + cx); d.get(pic, r * cw, cw); }
+                d.rewind();
+            }
+            if (--tries > 0) return;
+            byte[] b = pic;
+            pic = null;
+            boolean side = pt % 180 != 0;
+            int w = side ? ph : pw, h = side ? pw : ph;
+            text.read(b, pw, ph, pt, (l, ms) -> me.runOnUiThread(() -> {
+                if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms))); } catch (JSONException ignored) { }
+            }));
         }
 
         private long mid() { long[] t = took.clone(); Arrays.sort(t); return t[t.length / 2]; }
@@ -347,6 +394,8 @@ final class Eye {
             if (all != null) all.unbindAll();
             life.setCurrentState(Lifecycle.State.DESTROYED);
             line.shutdown();
+            text.close();
+            mem.edit().remove(BAD).apply();
             root.removeView(this);
         }
     }

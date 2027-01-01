@@ -255,7 +255,7 @@ public class Main extends Activity {
                 // Scan QC: the phone's own camera on top of the page (Eye.java)
                 case "eye": {
                     int k = o.getInt("n");
-                    String w = o.getString("w");
+                    String w = o.getString("go");
                     runOnUiThread(() -> eye(k, w, o, r));
                     done(r, n, new JSONObject());
                     break;
@@ -284,6 +284,7 @@ public class Main extends Activity {
                 });
                 break;
             case "place": where = o; eye.place(k, o); break;
+            case "text": eye.text(k); break;
             case "light": eye.light(k, o.optBoolean("on")); break;
             case "mark": try { eye.mark(Color.parseColor(o.optString("c")), Math.max(50, Math.min(3000, o.optInt("ms", 600)))); } catch (IllegalArgumentException ignored) { } break;
             case "close": if (eyes == k) eyes = 0; eye.close(k); break;

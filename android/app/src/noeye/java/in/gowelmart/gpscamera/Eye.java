@@ -18,6 +18,8 @@ final class Eye {
 
     void place(int n, JSONObject at) { }
 
+    void text(int n) { }
+
     void light(int n, boolean on) { }
 
     void mark(int colour, int ms) { }
