@@ -79,6 +79,7 @@ public class Main extends Activity {
     private long touched = -99999, settingsAt = -99999;
     private int files;
     private Update update;
+    private Eye eye;
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
 
     @Override
@@ -96,6 +97,7 @@ public class Main extends Activity {
         });
         disk.execute(this::clean);
         update = new Update(this, root);
+        eye = new Eye(this, root);
         if (!make()) return;
         // both questions once at the start, before the page asks for them at the same moment
         if (SITE) {
@@ -146,7 +148,7 @@ public class Main extends Activity {
         WebViewCompat.addWebMessageListener(web, "GWNative", Collections.singleton(ORIGIN), (v, m, from, main, reply) -> {
             if (main) act(m.getData(), t -> runOnUiThread(() -> reply.postMessage(t)));
         });
-        WebViewCompat.addDocumentStartJavaScript(web, "window.GWTEAM='" + BuildConfig.TEAM + "';\n" + asset("bridge.js"), Collections.singleton(ORIGIN));
+        WebViewCompat.addDocumentStartJavaScript(web, "window.GWTEAM='" + BuildConfig.TEAM + "';window.GWEYE=" + Eye.HERE + ";\n" + asset("bridge.js"), Collections.singleton(ORIGIN));
         root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
         return true;
     }
@@ -250,6 +252,14 @@ public class Main extends Activity {
                     say(o.getString("text"));
                     done(r, n, new JSONObject());
                     break;
+                // Scan QC: the phone's own camera on top of the page (Eye.java)
+                case "eye": {
+                    int k = o.getInt("n");
+                    String w = o.getString("go");
+                    runOnUiThread(() -> eye(k, w, o, r));
+                    done(r, n, new JSONObject());
+                    break;
+                }
                 default:
                     bad(r, n, "unknown");
             }
@@ -257,6 +267,34 @@ public class Main extends Activity {
             bad(r, id, String.valueOf(e.getMessage()));
         }
     }
+
+    private int eyes;      // the page's last opening that is still wanted
+
+    private void eye(int k, String w, JSONObject o, Reply r) {
+        if (web == null || eye == null) return;
+        Eye.Told t = m -> { try { r.send(m.put("eye", k).toString()); } catch (org.json.JSONException ignored) { } };
+        switch (w) {
+            case "open":
+                eyes = k;
+                if (!has(Manifest.permission.CAMERA)) try { t.tell(new JSONObject().put("s", "asking")); } catch (org.json.JSONException ignored) { }
+                need(new String[]{Manifest.permission.CAMERA}, ok -> {
+                    if (eyes != k || web == null) return;
+                    if (ok) eye.open(k, web, where == null || where.optInt("n") != k ? o : where, t);
+                    else try { t.tell(new JSONObject().put("s", "denied")); } catch (org.json.JSONException ignored) { }
+                });
+                break;
+            case "place": where = o; eye.place(k, o); break;
+            case "text": eye.text(k); break;
+            case "light": eye.light(k, o.optBoolean("on")); break;
+            case "mark": try { eye.mark(Color.parseColor(o.optString("c")), Math.max(50, Math.min(3000, o.optInt("ms", 600)))); } catch (IllegalArgumentException ignored) { } break;
+            case "close": if (eyes == k) eyes = 0; eye.close(k); break;
+        }
+    }
+
+    private JSONObject where;
+
+    // another page, or the app goes to the back
+    private void shutEye(String why) { eyes = 0; where = null; if (eye != null) eye.stop(why); }
 
     private int colour() { return (SITE || TEAM) && mem().contains("bar") ? mem().getInt("bar", 0) : getColor(R.color.bg); }
 
@@ -782,7 +820,7 @@ public class Main extends Activity {
         }
 
         @Override
-        public void onPageStarted(WebView v, String url, Bitmap i) { failed = false; }
+        public void onPageStarted(WebView v, String url, Bitmap i) { failed = false; shutEye(null); }
 
         @Override
         public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) {
@@ -798,11 +836,12 @@ public class Main extends Activity {
         public void onPageFinished(WebView v, String url) {
             if (!ours(Uri.parse(url))) return;
             if (!failed && (!TEAM || !asking())) unnote();
-            if (!failed && TEAM) { ready = true; if (fresh) web.clearHistory(); fresh = false; give(); }
+            if (!failed && TEAM) { ready = true; if (fresh) web.clearHistory(); fresh = false; give(); if (has(Manifest.permission.CAMERA)) root.postDelayed(() -> { if (eye != null && !isDestroyed()) eye.warm(); }, 2500); }
         }
 
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            shutEye(null);
             root.removeView(v);
             v.destroy();
             web = null;
@@ -913,11 +952,12 @@ public class Main extends Activity {
     protected void onStart() { super.onStart(); if (web != null) web.onResume(); update.look(); if (SITE) watch(true); }
 
     @Override
-    protected void onStop() { unscan(); if (SITE) watch(false); if (web != null) web.onPause(); super.onStop(); }
+    protected void onStop() { unscan(); shutEye("end"); if (SITE) watch(false); if (web != null) web.onPause(); super.onStop(); }
 
     @Override
     protected void onDestroy() {
         unscan();
+        shutEye(null);
         if (paper != null) paper.destroy();
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
         disk.shutdown();

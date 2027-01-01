@@ -31,17 +31,18 @@ const saved = () => sh('ls /sdcard/Download/ 2>/dev/null').split(/\s+/).filter(f
 
 const cdp = (method, params) => sock.send(JSON.stringify({ id: ++id, method, params }));
 // a made-up purchase Sheet: nothing of the test reaches the real one, and no real link is used
-const LINK = 'AKfycbTESTTESTTESTTESTTEST.' + 'ab12'.repeat(8), LINK2 = 'AKfycbOTHEROTHEROTHER.' + 'cd34'.repeat(8); let refuse = '', side = TEAM, heard = () => { };
+const LINK = 'AKfycbTESTTESTTESTTESTTEST.' + 'ab12'.repeat(8), LINK2 = 'AKfycbOTHEROTHEROTHER.' + 'cd34'.repeat(8); let own = null, refuse = '', side = TEAM, heard = () => { };
 const day = new Date(Date.now() + 198e5).toISOString().slice(0, 10);
 function sheet(p) {
   const u = new URL(p.request.url); let b = {}; try { b = JSON.parse(p.request.postData || '{}'); } catch { } let o = { ok: false }; heard(b);
   if (u.searchParams.get('p')) o = refuse || !(u.pathname.includes(LINK.split('.')[0]) && b.tok === LINK.split('.')[1]) ? { ok: false, error: refuse || 'bad link' } : b.action === 'list' ? { ok: true, side, view: 1, many: 1, qc: 1, set: { pl: [] }, today: day, from: '2026-12-01', start: '2026-12-01', all: 2, names: { hw: ['TESTER'], qp: ['TESTER'] }, note: '', rows: ['901', '902'].map((s, i) => ({ s, d: day, mr: 'MR' + s, sup: 'TEST SUPPLIER ' + (i + 1), q: String(5 + i), t: '10:2' + i + ':00', rp: 'TESTER', v: side === 'q' ? { qd: '', qt: '', qp: '', qs: '', st: '', nt: '' } : { hd: '', ht: '', hw: '', cm: '' } })) }
     : b.action === 'items' ? { ok: true, one: '', from: '2026-12-01', I: { 901: [['1', 'CODE1', 'TEST PHONE 8GB 128GB', 5]], 902: [['2', 'CODE2', 'TEST CABLE', 6]] }, K: {}, at: Date.now() } : { ok: true, side };
+  if (own && b.action) { const x = own(b); if (x) o = x; }
   cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(o)).toString('base64') });
 }
 async function team() {
   const scheme = 'gowelmart-' + PK.split('.').pop(), start = async () => { sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(3); }, view = async l => { sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${scheme}://link/${l}' ${PK}`); await nap(3); };
-  const list = () => until(`/MR901/.test(document.body.innerText)`, 25), again = async () => { await page(); await js('location.reload(),1').catch(() => 0); await nap(3); return list(); };
+  const list = () => until(`/MR90[13]/.test(document.body.innerText)`, 25), again = async () => { await page(); await js('location.reload(),1').catch(() => 0); await nap(3); return list(); };
   adb('logcat', '-G', '16M'); adb('install', '-r', apk); await start(); const first = await sees(/Open your link once|One update is needed/); shot('40-first');
   if (/One update is needed/.test(ui())) { ok('phone with an old WebView is told to update it', /Open Play Store/.test(ui())); return; }
   ok('first start asks for the link', first);
@@ -63,6 +64,48 @@ async function team() {
   await view(LINK2); ok('another link asks first', /Change to another link/.test(ui())); shot('42-other-link'); await press(/^Keep the old one$/); ok('keeps the old one', await again());
   await js(`navigator.clipboard.writeText('Your link: https://gowelmart-factoryprice.github.io/x/qc/#${LINK}')`); await nap(1); sh(`am start -a in.gowelmart.CHANGE_LINK -n ${ACT}`); await nap(2); ok('Change the link', /Change the link/.test(ui())); await press(/^Paste the link$/); await nap(3); ok('pasted link works', !/Paste the link/.test(ui()) && await again());
   refuse = 'bad link'; await js('location.reload(),1'); ok('a stopped link is told', await sees(/This link has stopped/)); shot('43-stopped'); refuse = ''; await press(/^Back$/); ok('and goes on when it works again', await again());
+  }
+  if (part.includes('office')) {      // a whole made-up purchase with the real Scan QC page: the labels hang in front of the virtual phone one after the other (test/office)
+    const at = new URL('./office/', import.meta.url).pathname, plan = JSON.parse(fs.readFileSync(at + 'run.json')); own = (await import(at + 'sheet.mjs')).answer;
+    const poster = f => { const m = adb('emu', 'virtualscene-image', 'wall', `${at}labels/${f}`).toString().trim(); if (!/OK/.test(m)) console.log('poster:', m); }, box = () => js(`(document.getElementById('srs')||{}).innerText||''`), times = [];
+    sh(`pm grant ${PK} android.permission.CAMERA`); await start(); await again(); poster(plan.steps[0].label);
+    for (const q of plan.open) { await until(`!!document.querySelector(${JSON.stringify(q)})`, 20); await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); await nap(1); }
+    await nap(3); ok('the phone\'s own camera runs', /^Zoom$|content-desc="Zoom"/m.test(ui())); shot('a0-open');
+    for (const [i, p] of plan.steps.entries()) {
+      if (i) poster(p.label); const t0 = Date.now(), re = new RegExp(p.expect, 'i'); let t = ''; while (Date.now() - t0 < Math.max(40, p.wait || 0) * 1000 && !re.test(t = await box())) await nap(.1);
+      const ms = Date.now() - t0; ok(`${p.label} ${p.what || ''}`, re.test(t), `${ms} ms: ${t.replace(/\s+/g, ' ').slice(0, 200)}`); if (re.test(t)) times.push(ms); if (!re.test(t) || i < 3 || p.shot) shot('a' + (i + 1) + '-' + p.label.replace(/\.png/, ''));
+      for (const q of [].concat(p.tap || [])) { const there = await until(`!!document.querySelector(${JSON.stringify(q)})`, p.tapwait || 10); if (there) await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); else ok('button ' + q, false); await nap(.5); }
+      if (p.then) { const u = await until(`new RegExp(${JSON.stringify(p.then)},'i').test((document.getElementById('srs')||{}).innerText||'')`, 15); ok('then ' + p.then, u, (await box()).replace(/\s+/g, ' ').slice(0, 200)); }
+    }
+    console.log('from hanging up the label to the answer, ms:', times.join(' ')); console.log('page:', await js(`(document.getElementById('stm')||{}).textContent`)); shot('b0-end');
+    for (const q of plan.end || []) { await js(`document.querySelector(${JSON.stringify(q)})&&document.querySelector(${JSON.stringify(q)}).click(),1`); await nap(1); } if (plan.check) ok('at the end', await until(plan.check, 20), await js('document.body.innerText.slice(0,400)')); shot('b1-finished');
+    return;
+  }
+  if (part.includes('eye')) {      // Scan QC with the phone's own camera; the virtual phone looks at test/label.png, a made-up box label
+    const arm = () => js(`window.EY={s:[],n:0,c:{},t:[],i:null};window.GWCodesOn=function(id,c,i){var e=window.EY;e.n++;e.i=i;e.t.push(i.ms);if(!e.t0)e.t0=Date.now();e.t1=Date.now();c.forEach(function(x){e.c[x[0]]=x});e.most=Math.max(e.most||0,c.length);if(c.length)e.last=c};window.GWCamState=function(id,s,m){window.EY.s.push(id+' '+s+' '+JSON.stringify(m||{}))},1`);
+    const box = `12,90,innerWidth-24,330`, st = () => js(`window.EY.s.join(' | ')`), busy = () => ((sh('dumpsys media.camera').match(/Active Camera Clients:([\s\S]*?)\]/) || [])[1] || '').includes(PK);
+    const want = ['490154203237518', '356938035643809', '8901234567890', '001234122612', 'GOWELMART-TEST-QR'], good = `${JSON.stringify(want)}.every(function(k){return window.EY.c[k]})`;
+    ok('the page finds the phone\'s own camera', await js(`window.GWScanCamApp&&GWScanCamApp.v()`) >= 1); await arm();
+    await js(`GWScanCamApp.open(1,${box}),1`); await nap(10); ok('the page knows that the question is open', /^1 asking/.test(await st()), await st()); shot('90-asks');
+    console.log('asked:', await press(/^(While using the app|Only this time)$/i, 4)); ok('the camera is there after a late answer', await until(`/1 up/.test(window.EY.s.join())`, 25), await st());
+    const read = await until(good, 30); shot('91-open'); ok('all five codes of the label', read, await js(`JSON.stringify(window.EY.c)`)); console.log('most codes in one picture:', await js('window.EY.most'), 'formats:', await js(`Object.values(window.EY.c).map(function(x){return x[1]}).join()`));
+    ok('positions are inside', await js(`Object.values(window.EY.c).every(function(x){return x[2]>0&&x[2]<1&&x[3]>0&&x[3]<1})`));
+    await js(`window.EY.n=0;window.EY.t=[];window.EY.t0=0,1`); await nap(6); console.log('load', sh('cat /proc/loadavg').trim(), 'pictures a second:', await js(`(window.EY.n/((window.EY.t1-window.EY.t0)/1000)).toFixed(1)`), 'ms for one, middle:', await js(`window.EY.t.sort(function(a,b){return a-b})[window.EY.t.length>>1]`), await js('JSON.stringify(window.EY.i)'));
+    for (let i = 0; i < 2; i++) { await js(`window.EY.x=0;window.GWTextOn=function(id,l,i){window.EY.x=1;window.EY.l=l;window.EY.xi=i};window.EY.n=0;window.EY.a=Date.now();GWScanCamApp.read(1),1`); ok('text is read', await until('window.EY.x', 20) && /TESTPHONE X15/.test(await js('JSON.stringify(window.EY.l)'))); console.log(await js(`JSON.stringify([window.EY.xi,window.EY.l,'pictures meanwhile '+window.EY.n])`)); }
+    console.log(adb('emu', 'virtualscene-image', 'wall', new URL('./logo.png', import.meta.url).pathname).toString().trim()); await nap(3); await js(`window.EY.x=0;GWScanCamApp.read(1),1`); ok('a big tilted name on a dark lid is read', await until('window.EY.x', 25) && /NOVA\s*F7/i.test(await js('JSON.stringify(window.EY.l)')), await js('JSON.stringify([window.EY.xi,window.EY.l])')); shot('92-logo'); adb('emu', 'virtualscene-image', 'wall', new URL('./label.png', import.meta.url).pathname); await nap(2);
+    await js(`GWScanCamApp.mark('#22c55e',2500),1`); shot('92-green');
+    await js(`GWScanCamApp.place(1,12,-100,innerWidth-24,330),1`); await nap(1); shot('93-cut'); await js(`GWScanCamApp.place(1,0,0,0,0),1`); await nap(1); shot('94-hidden');
+    await js(`GWScanCamApp.place(1,${box}),1`); await nap(1); const b = ui().match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/), dp = await js('devicePixelRatio'); sh(`input tap ${Math.round(180 * dp)} ${Math.round(+(b ? b[2] : 0) + 250 * dp)}`); shot('95-aim');
+    for (const z of ['2x', '3x', '1x', '1.5x']) { await press(/^Zoom$/, 3); await nap(1); shot('96-zoom-' + z); } ok('zoom button goes round', /text="1.5x"/.test(ui()));
+    await js('window.EY.c={},1'); ok('reads on after all that', await until(good, 20));
+    await js('GWScanCamApp.light(true),1'); await nap(1); console.log('states:', await st());
+    await js('GWScanCamApp.close(1),1'); await nap(2); ok('closed: camera free', !busy()); shot('97-closed'); await js('window.EY.n=0,1'); await nap(2); ok('no pictures after closing', await js('window.EY.n') === 0);
+    for (let i = 2; i < 6; i++) { await js(`GWScanCamApp.open(${i},${box}),1`); await nap(i % 2 ? 1 : 0.1); await js(`GWScanCamApp.close(${i}),1`); } await js(`window.EY.c={},GWScanCamApp.open(9,${box}),1`); ok('opens again after quick opening and closing', await until(good, 25), await st());
+    sh('input keyevent HOME'); await nap(3); for (let i = 0; i < 8 && busy(); i++) await nap(1); ok('in the background: camera free', !busy()); sh(`am start -n ${ACT}`); await nap(3); ok('the page is told', /9 end/.test(await st()), await st());
+    await js(`window.EY.c={},GWScanCamApp.open(10,${box}),1`); ok('opens again after coming back', await until(good, 25)); ok('the camera is in use now', busy());
+    await js(`setTimeout(function(){location.reload()},30),1`); await nap(4); ok('a reload closes it', !busy()); await again(); shot('98-reloaded');
+    sh(`pm revoke ${PK} android.permission.CAMERA`); await start(); await again(); await arm(); await js(`GWScanCamApp.open(1,${box}),1`); await nap(3); await press(/^Don.t allow$/i, 4); ok('refused is told', await until(`/denied/.test(window.EY.s.join())`, 10), await st());
+    return;
   }
   if (part.includes('photo')) {
   // photos

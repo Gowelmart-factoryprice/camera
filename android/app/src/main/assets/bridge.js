@@ -4,8 +4,10 @@
   // the main site shows its pages in a frame while it is in full screen: the frame uses the first page's way to the app
   if (window.top !== window) { try { UP = SITE && window.top.GWBR; } catch (e) { } if (!UP) return; } else if (!B) return;
   var n = 0, W = {}, line = Promise.resolve(), PART = 768 * 1024;
-  if (!UP) B.onmessage = function (e) { var m = JSON.parse(e.data), w = W[m.id]; if (!w) return; delete W[m.id]; if (m.ok) w[0](m); else { var x = new Error(m.error || 'failed'); w[1](x); } };
+  if (!UP) B.onmessage = function (e) { var m = JSON.parse(e.data), w = W[m.id]; if (m.eye) return seen(m); if (!w) return; delete W[m.id]; if (m.ok) w[0](m); else { var x = new Error(m.error || 'failed'); w[1](x); } };
   function call(o) { return new Promise(function (ok, no) { o.id = ++n; W[o.id] = [ok, no]; B.postMessage(JSON.stringify(o)); }); }
+  // Scan QC: what the phone's own camera tells. c = the codes of one picture, l = lines of printed text, s = how the camera is
+  function seen(m) { if (m.c) { if (window.GWCodesOn) window.GWCodesOn(m.eye, m.c, m.i); } else if ('l' in m) { if (window.GWTextOn) window.GWTextOn(m.eye, m.l, m.i); } else if (window.GWCamState) { var s = m.s, k = m.eye; delete m.s; delete m.eye; window.GWCamState(k, s, m); } }
   function def(o, k, v) { try { Object.defineProperty(o, k, { value: v, configurable: true, writable: true }); } catch (e) { } }
   function b64(b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(b); }); }
   // a file goes over in pieces, one file at a time, so a long video never fills the memory
@@ -63,6 +65,20 @@
     };
     window.print = function () { call({ do: 'print', title: document.title }); };
   } else if (window.GWTEAM) {
+    // Scan QC with the phone's own camera, drawn on top of the page in the given rectangle (Eye.java). id = a number of the page, one camera at a time
+    if (window.GWEYE) {
+      var eye = function (id, w, o) { o = o || {}; o.do = 'eye'; o.n = id; o.go = w; call(o).catch(function () { }); }, last = 0;
+      var at = function (x, y, w, h) { return { x: x, y: y, w: w, h: h, vw: window.innerWidth }; };
+      window.GWScanCamApp = {
+        v: function () { return 2; },
+        open: function (id, x, y, w, h) { last = id; eye(id, 'open', at(x, y, w, h)); },
+        place: function (id, x, y, w, h) { eye(id, 'place', at(x, y, w, h)); },
+        read: function (id) { eye(id, 'text'); },
+        light: function (on) { eye(last, 'light', { on: !!on }); },
+        mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },
+        close: function (id) { eye(id, 'close'); }
+      };
+    }
     // the page asks first whether the location is allowed
     if (!N.permissions) def(N, 'permissions', {});
     var query = N.permissions.query && N.permissions.query.bind(N.permissions);
