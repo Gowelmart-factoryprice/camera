@@ -343,6 +343,7 @@ final class Eye {
                     BarcodeReader.Position o = r.getPosition();
                     Point tl = o.getTopLeft(), tr = o.getTopRight(), br = o.getBottomRight(), bl = o.getBottomLeft();
                     c.put(new JSONArray().put(x).put(k).put((tl.x + br.x) / 2f / pw).put((tl.y + br.y) / 2f / ph).put(Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)))));
+                    angle = Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)));
                     lines.add(new float[]{tl.x / pw, tl.y / ph, tr.x / pw, tr.y / ph, br.x / pw, br.y / ph, bl.x / pw, bl.y / ph});
                 }
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
@@ -366,13 +367,14 @@ final class Eye {
             }
         }
 
-        // ---- printed text: the sharpest of three pictures, on a thread of its own ----
+        // ---- printed text: the sharper of two pictures, on a thread of its own ----
+        private float angle;
         private int wrong, tries, pw, ph, pt;
         private long best;
         private byte[] pic;
 
         private void pick(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
-            if (want) { want = false; tries = 3; best = -1; pic = null; }
+            if (want) { want = false; tries = 2; best = -1; pic = null; }
             ImageProxy.PlaneProxy y = q.getPlanes()[0];
             ByteBuffer d = y.getBuffer();
             int row = y.getRowStride();
@@ -391,10 +393,15 @@ final class Eye {
             byte[] b = pic;
             pic = null;
             boolean side = pt % 180 != 0;
-            int w = side ? ph : pw, h = side ? pw : ph;
-            print(b, pw, ph, pt, (l, ms) -> me.runOnUiThread(() -> {
+            int w = side ? ph : pw, h = side ? pw : ph, lean = Math.floorMod(Math.round(angle / 90f) * 90, 360), a = pw, c = ph, e = pt;
+            Read.Out out = (l, ms) -> me.runOnUiThread(() -> {
                 if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms))); } catch (JSONException ignored) { }
-            }));
+            });
+            // nothing in an upright box: once more, turned the way the barcodes lie
+            print(b, a, c, e, (l, ms) -> {
+                if (over || lean == 0 || l == null || l.length() > 1) { out.lines(l, ms); return; }
+                print(b, a, c, (e + 360 - lean) % 360, (m, t) -> out.lines(m == null || m.length() == 0 ? l : m, ms + t));
+            });
         }
 
         private void ready() { line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }
