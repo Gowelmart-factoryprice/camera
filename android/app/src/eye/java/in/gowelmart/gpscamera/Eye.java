@@ -304,14 +304,14 @@ final class Eye {
         }
 
         // ---- every picture, on its own thread ----
-        private long last;
+        private long last, cost;
         private int count;
         private final long[] took = new long[10];
 
         private void picture(ImageProxy p) {
             try (ImageProxy q = p) {
                 long t0 = SystemClock.elapsedRealtime();
-                if (over || vw == 0 || t0 - last < (text.busy ? 130 : 55)) return;
+                if (over || vw == 0 || t0 - last < (text.busy ? Math.max(130, 4 * cost) : 55)) return;
                 last = t0;
                 // only the part that is seen in the rectangle
                 int w = q.getWidth(), h = q.getHeight(), turn = q.getImageInfo().getRotationDegrees();
@@ -331,7 +331,7 @@ final class Eye {
                     c.put(new JSONArray().put(x).put(k).put((tl.x + br.x) / 2f / pw).put((tl.y + br.y) / 2f / ph).put(Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)))));
                     lines.add(new float[]{tl.x / pw, tl.y / ph, tr.x / pw, tr.y / ph, br.x / pw, br.y / ph, bl.x / pw, bl.y / ph});
                 }
-                long ms = SystemClock.elapsedRealtime() - t0;
+                long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 JSONObject i = how(q, cx, cy, cw, ch, side).put("ms", ms).put("w", Math.round(pw)).put("h", Math.round(ph));
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
                 if (count < took.length) took[count] = ms;
