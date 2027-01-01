@@ -79,7 +79,7 @@ final class Update {
     /** Called whenever the app comes to the screen. */
     void look() {
         // back from the phone's setting "Allow from this source"
-        if (allow) { allow = false; if (page != null && may()) start(); return; }
+        if (allow) { allow = false; me.getPreferences(Context.MODE_PRIVATE).edit().remove("switch").apply(); if (page != null && may()) start(); return; }
         long now = SystemClock.elapsedRealtime();
         if (page != null || now - looked < AGAIN || now - quiet < AGAIN) return;
         looked = now;
@@ -101,6 +101,11 @@ final class Update {
         next = o;
         must = now;
         show(now ? "Update needed" : "New version", "Version " + o.optString("v", o.optString("name")) + " is ready." + (now ? " It is needed to go on." : "") + " " + (BuildConfig.TEAM.isEmpty() ? "Your photos and settings stay." : Main.SITE ? "Your settings stay." : "You stay signed in.") + "", "Update now", this::start);
+        long left = System.currentTimeMillis() - me.getPreferences(Context.MODE_PRIVATE).getLong("switch", 0);
+        if (left >= 0 && left < 600000) {      // the app was closed at the switch: go on where it was
+            me.getPreferences(Context.MODE_PRIVATE).edit().remove("switch").apply();
+            if (may()) { start(); return; }
+        }
         if (!now) page.second("Later", () -> { me.getPreferences(Context.MODE_PRIVATE).edit().putString("later", day).apply(); hide(); });
     }
 
@@ -121,8 +126,9 @@ final class Update {
     private void start() {
         if (busy) return;
         if (!may()) {
-            show("One switch first", "On the next screen switch on \"Allow from this source\", then go back. This is asked only once.", "Open the switch", () -> {
+            show("One switch first", "On the next screen switch on \"Allow from this source\", then go back. Some phones close the app at this: then open it again. This is asked only once.", "Open the switch", () -> {
                 allow = true;
+                me.getPreferences(Context.MODE_PRIVATE).edit().putLong("switch", System.currentTimeMillis()).commit();      // Android may end the app when the switch is turned
                 try { me.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", me.getPackageName(), null))); }
                 catch (ActivityNotFoundException e) { fail("The phone did not open its settings."); }
             });
