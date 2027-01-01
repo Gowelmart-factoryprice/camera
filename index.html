@@ -400,8 +400,8 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     q.shadowColor = 'rgba(0,0,0,.75)'; q.shadowBlur = 5*u; q.shadowOffsetY = 1.5*u; T.forEach(function(l){ y += l[4]*u; q.font = font(l[1], l[3], u); q.fillStyle = l[2]; q.fillText(l[0], X+p, y); y += l[1]*1.12*u; });
     q.shadowColor = 'transparent'; q.shadowBlur = q.shadowOffsetY = 0; if (x.map && x.map.e && g) mapDraw(q, x.map, g, m, H-m-mz, mz); q.restore(); return { x:m, y:Y-th, w:all, h:h+th };
   }
-  // how far the panel stands above the picture's lower edge: chat apps show a tall picture only as its middle 3:4 part until it is opened, and write the time over the lower edge of the others. The purchase page's under() has the same rule: change both
-  function low(W, H){ return Math.round(Math.max((H-W*4/3)/2, W*.08)); }
+  // how far the panel stands above the picture's lower edge: chat apps show a tall picture only as its middle 2:3 part until it is opened (measured on a 9:16 photo in Signal). The panel stands just inside that part and no higher; in the other shapes it stays at the edge. The purchase page's under() has the same rule: change both
+  function low(W, H){ return Math.round(Math.max(0, (H-W*1.5)/2-W*.02)); }
   // the same panel over the moving picture, in the same place; where the buttons lie over the picture it stands above them
   function pnl(){
     var c = $('pn'), dpr = Math.min(3, devicePixelRatio||1), W = Math.round(FR.w*dpr), H = Math.round(FR.h*dpr), w = clk(), d = w.ms, g = best(Date.now()), a = $('i2'), yg = young(), ok = g && LA && LA.a && far(LA, g) <= (rec ? 40 : 25) && !(g.r > 200); if (!st || W < 50){ c.hidden = true; return; } c.hidden = false;
