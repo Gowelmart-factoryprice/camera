@@ -67,12 +67,36 @@ async function team() {
   await js(`navigator.clipboard.writeText('Your link: https://gowelmart-factoryprice.github.io/x/qc/#${LINK}')`); await nap(1); sh(`am start -a in.gowelmart.CHANGE_LINK -n ${ACT}`); await nap(2); ok('Change the link', /Change the link/.test(ui())); await press(/^Paste the link$/); await nap(3); ok('pasted link works', !/Paste the link/.test(ui()) && await again());
   refuse = 'bad link'; await js('location.reload(),1'); ok('a stopped link is told', await sees(/This link has stopped/)); shot('43-stopped'); refuse = ''; await press(/^Back$/); ok('and goes on when it works again', await again());
   }
+  if (part.includes('order')) {      // orders in which the details of one box could go to the next one, in "Scan for the PC" and in Scan QC, with the live page
+    const at = new URL('./office/', import.meta.url).pathname, plan = JSON.parse(fs.readFileSync(at + 'run.json')); own = (await import(at + 'sheet.mjs')).answer;
+    const hang = f => adb('emu', 'virtualscene-image', 'wall', `${at}labels/${f}.png`), A = /REDMI|6\/128|MIST/i, B = /VIVO[^|]*\|8\/128\|SILK ?GREEN/i; hang('box01');
+    sh(`pm grant ${PK} android.permission.CAMERA`); await start(); await again(); await until(`!!document.querySelector(${JSON.stringify(plan.open[0])})`, 20); await js(`document.querySelector(${JSON.stringify(plan.open[0])}).click(),1`); ok('the PC page part is there', await until('!!(window.GWPcs&&window.GWPipe)', 20));
+    // what the PC would be told, ten times a second, every different state once
+    await js(`GWQ.put('gwq_pcr','abcdefghij0123456789.abcdefghijklmnopqrstuv'),GWPcs.open(),window.LG=[],setInterval(function(){var o=GWPcs.test.told(),t=o?[(o.r||[]).join('+'),o.nm||'',o.v||'',o.c||'',o.s,o.ask?'asks':''].join('|'):'-';if(LG[LG.length-1]!==t)LG.push(t)},100),1`);
+    const log = async () => JSON.parse(await js('JSON.stringify(LG.splice(0))')), now = () => js(`(function(){var o=GWPcs.test.told();return o?[(o.r||[]).join('+'),o.nm||'',o.v||'',o.c||'',o.s].join('|'):'-'})()`), wait = async (re, s) => { let t = ''; for (const e = Date.now() + s * 1000; Date.now() < e; await nap(.2)) if (re.test(t = await now())) return [true, t]; return [false, t]; };
+    const full = i => new RegExp(`^(?=.*${i}).*VIVO Y91T 5G\\|8/128\\|SILK ?GREEN\\|1`, 'i'), a1 = /^8699000110002.*REDMI NOTE 95 5G\|6\/128\|MIST ?BLUE\|1/i;
+    const r0 = await wait(a1, 100); ok('PC: box A whole', ...r0); await log(); let all = []; const see = async n => { const L = await log(); all.push(...L); console.log('STATES', n, L.slice(0, 14).join(' ; ').slice(0, 900)); };
+    hang('imei17'); await nap(14); ok('PC: only the IMEI of B after A: B has no details of A', /^869900021003/.test(await now()) && !A.test(await now()), await now()); await see('only IMEI');
+    hang('box01'); await wait(a1, 40); await nap(2); hang('front17'); await nap(9); hang('box17'); const r1 = await wait(full('869900021003406'), 45); ok('PC: front of B, then its label', ...r1); await see('front, label');
+    hang('text01'); await nap(12); hang('imei18'); await nap(12); ok('PC: details of A without IMEI, then only the IMEI of B', /^869900021003/.test(await now()) && !A.test(await now()), await now()); await see('details, only IMEI');
+    hang('box18'); const r2 = await wait(full('869900021003604'), 45); ok('PC: the whole label makes it right', ...r2); await see('label');
+    const mix = all.filter(t => /^8699000210/.test(t) && A.test(t) || /^8699000110/.test(t) && /VIVO|8\/128|SILK/i.test(t)); ok('PC: never details of another box at an IMEI, not even for a moment', !mix.length, mix.join(' ; ')); console.log('asked "same box?":', all.filter(t => /asks/.test(t)).length); shot('a8-pc');
+    sh('input keyevent BACK'); await nap(2); await again().catch(() => 0);
+    // the same in Scan QC
+    hang('box01'); await nap(2); for (const q of plan.open) { await until(`!!document.querySelector(${JSON.stringify(q)})`, 20); await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); await nap(1); }
+    const box = () => js(`((document.getElementById('srs')||{}).innerText||'').replace(/\\s+/g,' ')`), qc = async (re, s) => { let t = ''; for (const e = Date.now() + s * 1000; Date.now() < e; await nap(.2)) if (re.test(t = await box())) return [true, t.slice(0, 200)]; return [false, t.slice(0, 200)]; }, green = /^✓/;
+    ok('QC: box A', ...await qc(/✓ REDMI NOTE 95 5G\(6\/128\)MISTBLUE-FR.*Box 1 of 6/, 100)); hang('imei17'); await nap(12); { const t = await box(); ok('QC: only the IMEI of B is not counted', !/✓ (VIVO|REDMI)[^]*Box [2-6]|✓ VIVO/.test(t), t.slice(0, 200)); }
+    hang('box02'); ok('QC: box A2', ...await qc(/✓ REDMI NOTE 95 5G\(6\/128\)MISTBLUE-FR.*Box 2 of 6/, 45)); hang('front17'); await nap(9); hang('box17'); ok('QC: front of B, then its label', ...await qc(/✓ VIVO Y91T 5G\(8\/128\)SILKGREEN.*Box 1 of 4/, 45));
+    hang('text01'); await nap(10); hang('imei18'); await nap(12); { const t = await box(); ok('QC: details of A, then only the IMEI of B: not counted, nothing wrong said', !/Box 2 of 4|Wrong/.test(t), t.slice(0, 200)); }
+    hang('box18'); ok('QC: the whole label makes it right', ...await qc(/✓ VIVO Y91T 5G\(8\/128\)SILKGREEN.*Box 2 of 4/, 45)); shot('a9-qc');
+    return;
+  }
   if (/office|mix/.test(part)) {      // a whole made-up purchase with the real Scan QC page: the labels hang in front of the virtual phone one after the other (test/office)
     const at = new URL('./office/', import.meta.url).pathname, plan = JSON.parse(fs.readFileSync(at + 'run.json')); own = (await import(at + 'sheet.mjs')).answer;
     if (part.includes('mix')) {      // the same purchase with another product after every box, a counted box shown for a moment in between, and a pause in the middle
       const G = {}; for (const x of plan.steps) { const k = (x.what || '').match(/^(.*), piece \d/); if (k) (G[k[1]] = G[k[1]] || []).push(x); }
       const L = Object.values(G), M = []; for (let i = 0; L.some(g => g[i]); i++) for (const g of L) if (g[i]) M.push(g[i]);
-      M.forEach((x, i) => { if (i > 5 && i % 2) x.first = M[i - 2].label; }); M[9].pause = 1; plan.steps = M; plan.end = []; plan.check = '';
+      M.forEach((x, i) => { if (i > 5 && i % 2) x.first = M[i - 2].label; }); if (!part.includes('old')) M[9].pause = 1; plan.steps = M; plan.end = []; plan.check = '';
     }
     const poster = f => { const m = adb('emu', 'virtualscene-image', 'wall', `${at}labels/${f}`).toString().trim(); if (!/OK/.test(m)) console.log('poster:', m); }, box = () => js(`(document.getElementById('srs')||{}).innerText||''`), times = [];
     sh(`pm grant ${PK} android.permission.CAMERA`); await start(); await again(); poster(plan.steps[0].label);
