@@ -20,6 +20,8 @@ apksigner sign --ks "$2/gowelmart.p12" --ks-pass "file:$2/password.txt" --ks-key
 rm -f "$O.idsig"
 # a wrong key would lock every phone out of updates
 apksigner verify --print-certs "$O" | grep -q fb3b630f6b694fda696787f50a11d9b1fd7b6b4c25eab5f732fa2a84a1dbae33 || { echo "WRONG KEY"; exit 1; }
-printf '{ "code": %s, "min": %s, "name": "%s", "apk": "%s", "sha256": "%s" }\n' "$C" "$3" "$N" "$F" "$(sha256sum "$O" | cut -c1-64)" > "$A/version.json"
+# "v" is shown by the updater since January 2027. The ones before can hang on "Installing" and show "name", so the way out stands in it
+H="$N is ready. If it stays on Installing for a minute: open gowelmart-factoryprice.github.io/camera/$(basename "$A") in Chrome, download the app there and install it over this one. Do not uninstall. Version $N"
+printf '{ "code": %s, "min": %s, "v": "%s", "name": "%s", "apk": "%s", "sha256": "%s" }\n' "$C" "$3" "$N" "$H" "$F" "$(sha256sum "$O" | cut -c1-64)" > "$A/version.json"
 sed -i "s/Version [0-9.]*</Version $N</" "$A/index.html"
 cat "$A/version.json"

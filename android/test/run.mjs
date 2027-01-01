@@ -96,7 +96,7 @@ async function team() {
     await js(`GWScanCamApp.mark('#22c55e',2500),1`); shot('92-green');
     await js(`GWScanCamApp.place(1,12,-100,innerWidth-24,330),1`); await nap(1); shot('93-cut'); await js(`GWScanCamApp.place(1,0,0,0,0),1`); await nap(1); shot('94-hidden');
     await js(`GWScanCamApp.place(1,${box}),1`); await nap(1); const b = ui().match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/), dp = await js('devicePixelRatio'); sh(`input tap ${Math.round(180 * dp)} ${Math.round(+(b ? b[2] : 0) + 250 * dp)}`); shot('95-aim');
-    for (const z of ['2x', '3x', '1x', '1.5x']) { await press(/^Zoom$/, 3); await nap(1); shot('96-zoom-' + z); } ok('zoom button goes round', /text="1.5x"/.test(ui()));
+    for (const z of ['1.5x', '2x', '3x', '1x']) { await press(/^Zoom$/, 3); await nap(1); shot('96-zoom-' + z); } ok('zoom button goes round', /text="1x"/.test(ui()));
     await js('window.EY.c={},1'); ok('reads on after all that', await until(good, 20));
     await js('GWScanCamApp.light(true),1'); await nap(1); console.log('states:', await st());
     await js('GWScanCamApp.close(1),1'); await nap(2); ok('closed: camera free', !busy()); shot('97-closed'); await js('window.EY.n=0,1'); await nap(2); ok('no pictures after closing', await js('window.EY.n') === 0);
@@ -151,6 +151,8 @@ async function team() {
     const www = `${dir}/www`; fs.mkdirSync(www, { recursive: true }); fs.copyFileSync(process.env.NEWER, `${www}/app.apk`); fs.writeFileSync(`${www}/version.json`, JSON.stringify({ code: 99, min: 99, name: '1.1', apk: 'app.apk', sha256: X('sha256sum', [process.env.NEWER]).toString().slice(0, 64) }));
     const http = await import('node:http'), srv = http.createServer((q, a) => { try { const b = fs.readFileSync(www + '/' + q.url.split('?')[0].replace(/[^a-z.]/g, '')); a.writeHead(200, { 'Content-Length': b.length }); a.end(b); } catch { a.writeHead(404); a.end(); } }).listen(8000);
     sh(`am force-stop ${PK}`); await start(); ok('update is asked for', await sees(/Update needed/)); shot('53-update'); await press(/^Update now$/); if (await sees(/One switch first/, 6)) { await press(/^Open the switch$/); await nap(3); await press(/^Allow from this source$/); await nap(2); sh('input keyevent BACK'); await nap(2); if (/Update now/.test(ui())) await press(/^Update now$/); }
+    ok('the phone asks', await sees(/text="(Update|Install)"/i, 20)); shot('53-asks'); await press(/^Cancel$/i); ok('not stuck after Cancel', await sees(/Nothing happens/, 8) && /Try again/.test(ui()) && /Download in Chrome/.test(ui()) && code() !== 99); shot('53-wait');
+    await press(/^Try again$/); ok('second way asks, too', await sees(/text="(Update|Install)"/i, 20)); sh('input keyevent HOME'); await nap(1); await start(); await nap(2); console.log('question left alone:', top()); if (/text="(Update|Install)"/i.test(ui())) sh('input keyevent BACK'); await nap(2); shot('53-left'); ok('not stuck after leaving the question', /Try again|Update now/.test(ui())); await press(/^(Try again|Update now)$/); await sees(/text="(Update|Install)"/i, 20);
     console.log('Android asked:', (await press(/^(Update|Install)$/i, 5)) || 'nothing'); for (let i = 0; i < 20 && code() !== 99; i++) await nap(1); ok('updated', code() === 99, 'version ' + code()); await start(); ok('still signed in after the update', !/Open your link once|Update needed/.test(ui()) && await again()); shot('54-after'); srv.close();
   }
 }

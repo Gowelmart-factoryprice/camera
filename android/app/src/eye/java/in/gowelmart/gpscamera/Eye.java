@@ -201,7 +201,7 @@ final class Eye {
             l.setMargins(0, 0, Math.round(10 * d), Math.round(10 * d));
             addView(zoom, l);
             // a little nearer from the start: a box held at arm's length then fills the picture, and the pictures stay sharp because the sensor has more points than are read
-            near = mem.getFloat("near", 1.5f);
+            near = mem.getFloat("near", 1);
             zoom(false);
             touch();
             BarcodeReader.Options o = new BarcodeReader.Options();
@@ -439,6 +439,8 @@ final class Eye {
         ByteBuffer d = y.getBuffer();
         int row = y.getRowStride(), w = side ? ch : cw, h = side ? cw : ch, n = 0, st = 0;
         long sum = 0, white = 0;
+        int dy = Math.max(14, Math.round(h / 90f));
+        int[] T = new int[w / 2 + 1];
         for (int r = Math.round(h * .12f); r < h * .88f; r += Math.max(6, Math.round(h / 60f))) {
             int p = -1, up = 0, turns = 0;
             for (int x = Math.round(w * .05f); x < w * .95f; x += 2) {
@@ -448,14 +450,33 @@ final class Eye {
                 if (v > 250) white++;
                 if (p >= 0) {
                     int k = v - p > 28 ? 1 : p - v > 28 ? -1 : 0;
-                    if (k != 0 && k != up) { up = k; turns++; }
+                    if (k != 0 && k != up) { up = k; T[turns++] = x; }
                 }
                 p = v;
             }
-            if (turns > 36) st++;
+            for (int z = 0; z + 14 < turns; z += 5) if (T[z + 14] - T[z] < 180 && bars(d, row, cx, cy, w, h, side, r, dy, T[z]) && bars(d, row, cx, cy, w, h, side, r + dy, dy, T[z])) { st++; break; }
         }
         n = Math.max(1, n);
         return new JSONObject().put("m", sum / n).put("g", Math.round(1000d * white / n) / 1000d).put("st", st);
+    }
+
+    /** A barcode looks the same a little further down (moved a bit sideways when it is tilted), print does not. Same as bars() of lib/scan/reader.js. */
+    private static boolean bars(ByteBuffer d, int row, int cx, int cy, int w, int h, boolean side, int y, int dy, int x0) {
+        final int n = 90;
+        if (y + dy >= h || x0 + n * 2 > w) return false;
+        for (int s = -14; s <= 14; s += 2) {
+            if (x0 + s < 0 || x0 + s + n * 2 >= w) continue;
+            double a = 0, b = 0, ab = 0, aa = 0, bb = 0;
+            for (int i = 0; i < n; i++) {
+                int u = x0 + i * 2, v = d.get(side ? (cy + u) * row + cx + y : (cy + y) * row + cx + u) & 255;
+                u += s;
+                int q = d.get(side ? (cy + u) * row + cx + y + dy : (cy + y + dy) * row + cx + u) & 255;
+                a += v; b += q; ab += v * q; aa += v * v; bb += q * q;
+            }
+            ab -= a * b / n; aa -= a * a / n; bb -= b * b / n;
+            if (aa > n * 900 && bb > n * 900 && ab / Math.sqrt(aa * bb) > .72) return true;
+        }
+        return false;
     }
 
     // ---- what is drawn on the picture: the codes that were read, where it was tapped, and the page's colour ----

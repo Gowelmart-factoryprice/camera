@@ -38,6 +38,8 @@ import java.util.concurrent.Executors;
  * Below min the app is covered until the update is in; between min and code it is only offered, once a day.
  * No answer, no internet or a fault while updating never locks anyone out: then the app can be used and the question comes again later.
  * Android itself refuses a file that is not signed with our key.
+ * The file goes to the phone's own installer, the same as a file downloaded in Chrome, so that every question of the phone ("Install anyway") is on the screen.
+ * The quiet way (PackageInstaller) hung on a real Xiaomi phone without any question; it is only the second try. While installing there is always a way out.
  */
 final class Update {
     private static final String DONE = BuildConfig.APPLICATION_ID + ".INSTALLED";
@@ -49,7 +51,8 @@ final class Update {
     private final ExecutorService line = Executors.newSingleThreadExecutor();
     private Page page;
     private JSONObject next;
-    private boolean must, allow, busy, closed;
+    private boolean must, allow, busy, closed, quietly;
+    private volatile int session = -1;      // answers about an older try are ignored
     private long looked = -AGAIN, quiet = -AGAIN;
 
     private final BroadcastReceiver answer = new BroadcastReceiver() {
@@ -97,7 +100,7 @@ final class Update {
         if (!now && day.equals(me.getPreferences(Context.MODE_PRIVATE).getString("later", ""))) return;
         next = o;
         must = now;
-        show(now ? "Update needed" : "New version", "Version " + o.optString("name") + " is ready." + (now ? " It is needed to go on." : "") + " " + (BuildConfig.TEAM.isEmpty() ? "Your photos and settings stay." : Main.SITE ? "Your settings stay." : "You stay signed in.") + "", "Update now", this::start);
+        show(now ? "Update needed" : "New version", "Version " + o.optString("v", o.optString("name")) + " is ready." + (now ? " It is needed to go on." : "") + " " + (BuildConfig.TEAM.isEmpty() ? "Your photos and settings stay." : Main.SITE ? "Your settings stay." : "You stay signed in.") + "", "Update now", this::start);
         if (!now) page.second("Later", () -> { me.getPreferences(Context.MODE_PRIVATE).edit().putString("later", day).apply(); hide(); });
     }
 
@@ -126,11 +129,13 @@ final class Update {
             return;
         }
         busy = true;
+        boolean second = quietly;
+        quietly = !quietly;      // "Try again" takes the other way
         show("Updating", "Downloading...", "Update now", this::start);
         page.go.setVisibility(View.GONE);
         JSONObject o = next;
         line.execute(() -> {
-            try { install(load(o)); }
+            try { File f = load(o); if (second) install(f); else ui(() -> hand(f)); }
             catch (Exception e) { ui(() -> fail(e instanceof Wrong ? "The downloaded file is not right." : "The download did not work. Is the internet on?")); }
         });
     }
@@ -157,7 +162,8 @@ final class Update {
     }
 
     private File load(JSONObject o) throws Exception {
-        File f = new File(me.getCacheDir(), "update.apk");
+        File f = new File(me.getCacheDir(), "up/update.apk");
+        f.getParentFile().mkdirs();
         MessageDigest d = MessageDigest.getInstance("SHA-256");
         // the checksum in the address: never an older copy kept on the way
         HttpURLConnection c = open(SITE + o.getString("apk") + "?" + o.getString("sha256").substring(0, 12));
@@ -173,13 +179,42 @@ final class Update {
         return f;
     }
 
+    // the phone's own installer; it gives no answer, so the buttons are ready below it
+    private void hand(File f) {
+        busy = false;
+        Uri u = androidx.core.content.FileProvider.getUriForFile(me, BuildConfig.APPLICATION_ID + ".files", f);
+        for (String a : new String[]{Intent.ACTION_VIEW, "android.intent.action.INSTALL_PACKAGE"}) {
+            try {
+                me.startActivity(new Intent(a).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                waiting();
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) { }
+        }
+        start();
+    }
+
+    private void waiting() {
+        show("Installing", "Press Update when the phone asks. If it warns, press \"More details\" and then \"Install anyway\". The app closes: then open it again.\n\nNothing happens?", "Try again", () -> { busy = false; start(); });
+        page.more("Download in Chrome", this::chrome);
+        page.second("Go on without it for now", this::later);
+    }
+
+    private void chrome() {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.UPDATES));
+        try { me.startActivity(new Intent(i).setPackage("com.android.chrome")); }
+        catch (ActivityNotFoundException | SecurityException e) { try { me.startActivity(i); } catch (ActivityNotFoundException x) { fail("No browser was found."); } }
+    }
+
+    private void later() { busy = false; quiet = SystemClock.elapsedRealtime(); hide(); }
+
     private void install(File f) throws IOException {
-        say("Installing. If the phone asks, press Update. The app closes: then open it again.");
+        ui(this::waiting);
         PackageInstaller in = me.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(me.getPackageName());
-        if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-        try (PackageInstaller.Session s = in.openSession(in.createSession(p))) {
+        for (PackageInstaller.SessionInfo o : in.getMySessions()) try { in.abandonSession(o.getSessionId()); } catch (RuntimeException ignored) { }
+        session = in.createSession(p);
+        try (PackageInstaller.Session s = in.openSession(session)) {
             try (InputStream i = new FileInputStream(f); OutputStream o = s.openWrite("app", 0, f.length())) {
                 byte[] b = new byte[65536];
                 for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
@@ -197,6 +232,7 @@ final class Update {
 
     @SuppressWarnings("deprecation")
     private void installed(Intent i) {
+        if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session || page == null) return;
         int s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (s == PackageInstaller.STATUS_SUCCESS) return;
         if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -211,6 +247,7 @@ final class Update {
     private void fail(String why) {
         busy = false;
         show("The update did not work", why, "Try again", this::start);
-        page.second("Go on without it for now", () -> { quiet = SystemClock.elapsedRealtime(); hide(); });
+        page.more("Download in Chrome", this::chrome);
+        page.second("Go on without it for now", this::later);
     }
 }
