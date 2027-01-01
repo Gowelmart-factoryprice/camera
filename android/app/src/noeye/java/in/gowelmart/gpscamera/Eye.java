@@ -16,6 +16,8 @@ final class Eye {
 
     void open(int n, View web, JSONObject at, Told t) { }
 
+    void warm() { }
+
     void place(int n, JSONObject at) { }
 
     void text(int n) { }

@@ -63,6 +63,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
           # a picture of the QR code, or of a made-up box label, hangs in front of the virtual phone
           pre-emulator-launch-script: |
             cp android/test/${{ matrix.pic || 'qr' }}.png $ANDROID_HOME/emulator/resources/qr.png

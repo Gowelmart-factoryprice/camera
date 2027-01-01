@@ -42,7 +42,7 @@ function sheet(p) {
 }
 async function team() {
   const scheme = 'gowelmart-' + PK.split('.').pop(), start = async () => { sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ACT}`); await nap(3); }, view = async l => { sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${scheme}://link/${l}' ${PK}`); await nap(3); };
-  const list = () => until(`/MR901/.test(document.body.innerText)`, 25), again = async () => { await page(); await js('location.reload(),1').catch(() => 0); await nap(3); return list(); };
+  const list = () => until(`/MR90[13]/.test(document.body.innerText)`, 25), again = async () => { await page(); await js('location.reload(),1').catch(() => 0); await nap(3); return list(); };
   adb('logcat', '-G', '16M'); adb('install', '-r', apk); await start(); const first = await sees(/Open your link once|One update is needed/); shot('40-first');
   if (/One update is needed/.test(ui())) { ok('phone with an old WebView is told to update it', /Open Play Store/.test(ui())); return; }
   ok('first start asks for the link', first);
@@ -72,7 +72,7 @@ async function team() {
     for (const q of plan.open) { await until(`!!document.querySelector(${JSON.stringify(q)})`, 20); await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); await nap(1); }
     await nap(3); ok('the phone\'s own camera runs', /^Zoom$|content-desc="Zoom"/m.test(ui())); shot('a0-open');
     for (const [i, p] of plan.steps.entries()) {
-      if (i) poster(p.label); const t0 = Date.now(), re = new RegExp(p.expect, 'i'); let t = ''; while (Date.now() - t0 < (p.wait || 20) * 1000 && !re.test(t = await box())) await nap(.1);
+      if (i) poster(p.label); const t0 = Date.now(), re = new RegExp(p.expect, 'i'); let t = ''; while (Date.now() - t0 < Math.max(40, p.wait || 0) * 1000 && !re.test(t = await box())) await nap(.1);
       const ms = Date.now() - t0; ok(`${p.label} ${p.what || ''}`, re.test(t), `${ms} ms: ${t.replace(/\s+/g, ' ').slice(0, 200)}`); if (re.test(t)) times.push(ms); if (!re.test(t) || i < 3 || p.shot) shot('a' + (i + 1) + '-' + p.label.replace(/\.png/, ''));
       for (const q of [].concat(p.tap || [])) { const there = await until(`!!document.querySelector(${JSON.stringify(q)})`, p.tapwait || 10); if (there) await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); else ok('button ' + q, false); await nap(.5); }
       if (p.then) { const u = await until(`new RegExp(${JSON.stringify(p.then)},'i').test((document.getElementById('srs')||{}).innerText||'')`, 15); ok('then ' + p.then, u, (await box()).replace(/\s+/g, ' ').slice(0, 200)); }

@@ -82,6 +82,20 @@ final class Eye {
 
     private static final String BAD = "eyeBad" + BuildConfig.VERSION_CODE;
 
+    /** Finds out about the phone's cameras ahead, so that the first opening does not wait for it. */
+    void warm() {
+        if (mem.getInt(BAD, 0) < 2) try { ProcessCameraProvider.getInstance(me.getApplicationContext()); } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "warm: " + e); }
+    }
+
+    // the app was closed twice while print was read: it is left out on this phone
+    private void print(byte[] b, int w, int h, int turn, Read.Out out) {
+        int bad = mem.getInt(BAD + "t", 0);
+        if (bad >= 2) { out.lines(null, 0); return; }
+        mem.edit().putInt(BAD + "t", bad + 1).commit();
+        Read.Out o = (l, ms) -> { mem.edit().remove(BAD + "t").apply(); out.lines(l, ms); };
+        if (b == null) text.warm(o); else text.read(b, w, h, turn, o);
+    }
+
     private static void no(Told t) { try { t.tell(new JSONObject().put("s", "busy")); } catch (JSONException ignored) { } }
 
     // ---- what the page asks for, all on the main thread. n = the page's number of this opening ----
@@ -338,7 +352,7 @@ final class Eye {
                 boolean slow = ++count == took.length && w > 1600 && mid() > 130;
                 me.runOnUiThread(() -> {
                     if (over) return;
-                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) text.warm(); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
+                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.show(lines);
                     // a phone that needs long for so many points reads smaller pictures from now on
@@ -378,7 +392,7 @@ final class Eye {
             pic = null;
             boolean side = pt % 180 != 0;
             int w = side ? ph : pw, h = side ? pw : ph;
-            text.read(b, pw, ph, pt, (l, ms) -> me.runOnUiThread(() -> {
+            print(b, pw, ph, pt, (l, ms) -> me.runOnUiThread(() -> {
                 if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms))); } catch (JSONException ignored) { }
             }));
         }

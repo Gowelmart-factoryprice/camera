@@ -836,7 +836,7 @@ public class Main extends Activity {
         public void onPageFinished(WebView v, String url) {
             if (!ours(Uri.parse(url))) return;
             if (!failed && (!TEAM || !asking())) unnote();
-            if (!failed && TEAM) { ready = true; if (fresh) web.clearHistory(); fresh = false; give(); }
+            if (!failed && TEAM) { ready = true; if (fresh) web.clearHistory(); fresh = false; give(); if (has(Manifest.permission.CAMERA)) root.postDelayed(() -> { if (eye != null && !isDestroyed()) eye.warm(); }, 2500); }
         }
 
         @Override

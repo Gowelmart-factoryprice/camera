@@ -27,7 +27,7 @@ final class Read {
     private TextRecognizer r;
 
     /** Loads the model, so that the first real picture does not wait for it. */
-    void warm() { byte[] b = new byte[64 * 64 * 3 / 2]; java.util.Arrays.fill(b, (byte) 128); read(b, 64, 64, 0, (l, ms) -> { }); }
+    void warm(Out out) { byte[] b = new byte[64 * 64 * 3 / 2]; java.util.Arrays.fill(b, (byte) 128); read(b, 64, 64, 0, out); }
 
     /** nv21 = the picture, turn = how many degrees it has to be turned to stand upright. */
     void read(byte[] nv21, int w, int h, int turn, Out out) {

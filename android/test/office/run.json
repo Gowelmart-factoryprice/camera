@@ -1,0 +1,143 @@
+{
+ "open": [
+  "[data-qm=\"2\"]",
+  "[data-sk=\"90903\"]",
+  "#sx3"
+ ],
+ "steps": [
+  {
+   "label": "box01.png",
+   "what": "Redmi Note 95 5G 6/128 MISTBLUE-FR, piece 1",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)MISTBLUE-FR[\\s\\S]*Box 1 of 6",
+   "wait": 20
+  },
+  {
+   "label": "box02.png",
+   "what": "Redmi Note 95 5G 6/128 MISTBLUE-FR, piece 2",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)MISTBLUE-FR[\\s\\S]*Box 2 of 6",
+   "wait": 20
+  },
+  {
+   "label": "box03.png",
+   "what": "Redmi Note 95 5G 6/128 MISTBLUE-FR, piece 3",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)MISTBLUE-FR[\\s\\S]*Box 3 of 6",
+   "wait": 20
+  },
+  {
+   "label": "box01.png",
+   "what": "box 1 a second time",
+   "expect": "Already scanned",
+   "wait": 20
+  },
+  {
+   "label": "box04.png",
+   "what": "Redmi Note 95 5G 6/128 MISTBLUE-FR, piece 4",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)MISTBLUE-FR[\\s\\S]*Box 4 of 6",
+   "wait": 20
+  },
+  {
+   "label": "box05.png",
+   "what": "Redmi Note 95 5G 6/128 MISTBLUE-FR, piece 5",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)MISTBLUE-FR[\\s\\S]*Box 5 of 6",
+   "wait": 20
+  },
+  {
+   "label": "box07.png",
+   "what": "Redmi Note 95 5G 6/128 BLACK-FR, piece 1",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)BLACK-FR[\\s\\S]*Box 1 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box08.png",
+   "what": "Redmi Note 95 5G 6/128 BLACK-FR, piece 2",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)BLACK-FR[\\s\\S]*Box 2 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box09.png",
+   "what": "Redmi Note 95 5G 6/128 BLACK-FR, piece 3",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)BLACK-FR[\\s\\S]*Box 3 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box10.png",
+   "what": "Redmi Note 95 5G 6/128 BLACK-FR, piece 4",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)BLACK-FR[\\s\\S]*Box 4 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box11.png",
+   "what": "Redmi Note 95 5G 6/128 BLACK-FR, piece 5",
+   "expect": "✓ REDMI NOTE 95 5G\\(6/128\\)BLACK-FR[\\s\\S]*Box 5 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box12.png",
+   "what": "Redmi Note 95 5G 8/256 BLACK-FR, piece 1",
+   "expect": "✓ REDMI NOTE 95 5G\\(8/256\\)BLACK-FR[\\s\\S]*Box 1 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box13.png",
+   "what": "Redmi Note 95 5G 8/256 BLACK-FR, piece 2",
+   "expect": "✓ REDMI NOTE 95 5G\\(8/256\\)BLACK-FR[\\s\\S]*Box 2 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box14.png",
+   "what": "Redmi Note 95 5G 8/256 BLACK-FR, piece 3",
+   "expect": "✓ REDMI NOTE 95 5G\\(8/256\\)BLACK-FR[\\s\\S]*Box 3 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box15.png",
+   "what": "Redmi Note 95 5G 8/256 BLACK-FR, piece 4",
+   "expect": "✓ REDMI NOTE 95 5G\\(8/256\\)BLACK-FR[\\s\\S]*Box 4 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box16.png",
+   "what": "Redmi Note 95 5G 8/256 BLACK-FR, piece 5",
+   "expect": "✓ REDMI NOTE 95 5G\\(8/256\\)BLACK-FR[\\s\\S]*Box 5 of 5",
+   "wait": 20
+  },
+  {
+   "label": "box17.png",
+   "what": "Vivo Y91T 5G 8/128 SILKGREEN, piece 1",
+   "expect": "✓ VIVO Y91T 5G\\(8/128\\)SILKGREEN[\\s\\S]*Box 1 of 4",
+   "wait": 20
+  },
+  {
+   "label": "box18.png",
+   "what": "Vivo Y91T 5G 8/128 SILKGREEN, piece 2",
+   "expect": "✓ VIVO Y91T 5G\\(8/128\\)SILKGREEN[\\s\\S]*Box 2 of 4",
+   "wait": 20
+  },
+  {
+   "label": "box19.png",
+   "what": "Vivo Y91T 5G 8/128 SILKGREEN, piece 3",
+   "expect": "✓ VIVO Y91T 5G\\(8/128\\)SILKGREEN[\\s\\S]*Box 3 of 4",
+   "wait": 20
+  },
+  {
+   "label": "box20.png",
+   "what": "Vivo Y91T 5G 8/128 SILKGREEN, piece 4",
+   "expect": "✓ VIVO Y91T 5G\\(8/128\\)SILKGREEN[\\s\\S]*Box 4 of 4",
+   "wait": 20
+  },
+  {
+   "label": "foreign.png",
+   "what": "a box that is not in the purchase",
+   "expect": "IMEI not in this MR|show the other IMEI",
+   "wait": 20
+  },
+  {
+   "label": "box06.png",
+   "what": "entered as blue, the box is black",
+   "expect": "Wrong colour",
+   "wait": 20
+  }
+ ],
+ "end": [],
+ "check": "[...document.querySelectorAll('#sit .si em')].map(e=>e.innerText).join(', ')==='5 of 6, 5 of 5, 5 of 5, 4 of 4'&&document.getElementById('snt').innerText==='All saved'"
+}
