@@ -22,7 +22,8 @@ import java.util.concurrent.RejectedExecutionException;
 final class Read {
     interface Out { void lines(JSONArray l, long ms); }      // null = it did not work
 
-    private final ExecutorService job = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "text"); t.setPriority(Thread.MIN_PRIORITY); return t; });      // never in the way of the barcodes
+    private final ExecutorService job = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "text"); t.setDaemon(true); return t; });
+    volatile boolean busy;
     private TextRecognizer r;
 
     /** Loads the model, so that the first real picture does not wait for it. */
@@ -31,6 +32,7 @@ final class Read {
     /** nv21 = the picture, turn = how many degrees it has to be turned to stand upright. */
     void read(byte[] nv21, int w, int h, int turn, Out out) {
         long t0 = SystemClock.elapsedRealtime();
+        busy = true;
         try {
             job.execute(() -> {
                 try {
@@ -38,11 +40,12 @@ final class Read {
                     r.process(InputImage.fromByteArray(nv21, w, h, turn, InputImage.IMAGE_FORMAT_NV21)).addOnCompleteListener(job, t -> {
                         JSONArray l = null;
                         try { if (t.isSuccessful()) l = lines(t.getResult()); } catch (Exception ignored) { }
+                        busy = false;
                         out.lines(l, SystemClock.elapsedRealtime() - t0);
                     });
-                } catch (Exception | OutOfMemoryError | LinkageError e) { android.util.Log.w("GoWelMart", "text: " + e); out.lines(null, SystemClock.elapsedRealtime() - t0); }
+                } catch (Exception | OutOfMemoryError | LinkageError e) { android.util.Log.w("GoWelMart", "text: " + e); busy = false; out.lines(null, SystemClock.elapsedRealtime() - t0); }
             });
-        } catch (RejectedExecutionException e) { out.lines(null, 0); }
+        } catch (RejectedExecutionException e) { busy = false; out.lines(null, 0); }
     }
 
     // [[text, how sure 0-100, x, y, w, h], ...] from top to bottom, and from left to right where lines stand beside each other
@@ -64,10 +67,5 @@ final class Read {
             i = n;
         }
         return o;
-    }
-
-    void close() {
-        try { job.execute(() -> { if (r != null) r.close(); r = null; }); } catch (RejectedExecutionException ignored) { }
-        job.shutdown();
     }
 }

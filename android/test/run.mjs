@@ -66,7 +66,7 @@ async function team() {
   }
   if (part.includes('eye')) {      // Scan QC with the phone's own camera; the virtual phone looks at test/label.png, a made-up box label
     const arm = () => js(`window.EY={s:[],n:0,c:{},t:[],i:null};window.GWCodesOn=function(id,c,i){var e=window.EY;e.n++;e.i=i;e.t.push(i.ms);if(!e.t0)e.t0=Date.now();e.t1=Date.now();c.forEach(function(x){e.c[x[0]]=x});e.most=Math.max(e.most||0,c.length);if(c.length)e.last=c};window.GWCamState=function(id,s,m){window.EY.s.push(id+' '+s+' '+JSON.stringify(m||{}))},1`);
-    const box = `12,90,innerWidth-24,330`, st = () => js(`window.EY.s.join(' | ')`), busy = () => /Device \d+ is open|Client package: ?in\.gowelmart/i.test(sh('dumpsys media.camera')) && new RegExp('Client package: ?' + PK.replace(/\./g, '\\.')).test(sh('dumpsys media.camera'));
+    const box = `12,90,innerWidth-24,330`, st = () => js(`window.EY.s.join(' | ')`), busy = () => ((sh('dumpsys media.camera').match(/Active Camera Clients:([\s\S]*?)\]/) || [])[1] || '').includes(PK);
     const want = ['490154203237518', '356938035643809', '8901234567890', '001234122612', 'GOWELMART-TEST-QR'], good = `${JSON.stringify(want)}.every(function(k){return window.EY.c[k]})`;
     ok('the page finds the phone\'s own camera', await js(`window.GWScanCamApp&&GWScanCamApp.v()`) >= 1); await arm();
     await js(`GWScanCamApp.open(1,${box}),1`); await nap(10); ok('the page knows that the question is open', /^1 asking/.test(await st()), await st()); shot('90-asks');

@@ -70,6 +70,7 @@ final class Eye {
     private final Activity me;
     private final FrameLayout root;
     private final SharedPreferences mem;
+    private final Read text = new Read();      // stays for the next opening: closing it in the middle of a reading ends the whole app
     private View web;
     private Look now;
 
@@ -152,7 +153,6 @@ final class Eye {
         private ImageAnalysis read;
         private boolean up;
         volatile boolean want;
-        private final Read text = new Read();
         private float near;
         private volatile boolean over;
         private volatile int vw, vh;
@@ -311,7 +311,7 @@ final class Eye {
         private void picture(ImageProxy p) {
             try (ImageProxy q = p) {
                 long t0 = SystemClock.elapsedRealtime();
-                if (over || vw == 0 || t0 - last < 55) return;
+                if (over || vw == 0 || t0 - last < (text.busy ? 130 : 55)) return;
                 last = t0;
                 // only the part that is seen in the rectangle
                 int w = q.getWidth(), h = q.getHeight(), turn = q.getImageInfo().getRotationDegrees();
@@ -394,7 +394,6 @@ final class Eye {
             if (all != null) all.unbindAll();
             life.setCurrentState(Lifecycle.State.DESTROYED);
             line.shutdown();
-            text.close();
             mem.edit().remove(BAD).apply();
             root.removeView(this);
         }
