@@ -628,7 +628,7 @@ final class Eye {
             int seen = SystemClock.elapsedRealtime() - codeAt < 3000 ? Math.floorMod(Math.round(angle / 90f) * 90, 360) : face;
             boolean skip = bigLast && seen == face;      // the small copy has just given its big letters: now the small print
             bigLast = false;
-            new Look(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, say).go(seen, skip);
+            new Once(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, say).go(seen, skip);
         }
 
         private volatile int face;             // how the print stood the last time, 0 90 180 270
@@ -637,11 +637,11 @@ final class Eye {
         private volatile long barsAt, codeAt;  // since when sharp bars are in view (0 = none), last code
 
         /** One answer about print: big letters from a small copy at once, else all print of the full picture, in the direction in which it can be read. */
-        private final class Look {
+        private final class Once {
             final byte[] b, sb; final int a, c, e, smw, smh, w, h, mx, my; final long t0; final Say say;
             JSONArray tiny; int best = -1, good;
 
-            Look(byte[] b, int a, int c, int e, byte[] sb, int smw, int smh, int w, int h, int mx, int my, long t0, Say say) {
+            Once(byte[] b, int a, int c, int e, byte[] sb, int smw, int smh, int w, int h, int mx, int my, long t0, Say say) {
                 this.b = b; this.a = a; this.c = c; this.e = e; this.sb = sb; this.smw = smw; this.smh = smh; this.w = w; this.h = h; this.mx = mx; this.my = my; this.t0 = t0; this.say = say;
             }
 
