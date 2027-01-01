@@ -157,7 +157,7 @@ final class Eye {
     /** One sharp picture is read for printed text. Answer: { id, l, i }. */
     void text(int n) { if (now != null && now.n == n) now.want = true; }
 
-    void light(int n, boolean on) { if (now != null && now.n == n) { now.asked = true; now.light(on); } }
+    void light(int n, boolean on) { if (now != null && now.n == n) now.press(on); }
 
     void mark(int colour, int ms) { if (now != null) now.top.mark(colour, ms); }
 
@@ -208,7 +208,7 @@ final class Eye {
             zoom.setOnClickListener(v -> { near = near < 1.4f ? 1.5f : near < 1.9f ? 2 : near < 2.9f ? 3 : 1; zoom(true); });
             lamp = round("Light", 1, d);
             lamp.setText("\u26A1\uFE0E");
-            lamp.setOnClickListener(v -> { asked = true; light(!lit); });
+            lamp.setOnClickListener(v -> press(!lit));
             shape = round("Shape", 2, d);
             shape.setText("\u2922");
             shape.setOnClickListener(v -> tell("shape", null, null));
@@ -308,6 +308,8 @@ final class Eye {
                 Float d = o.get(CaptureResult.LENS_FOCUS_DISTANCE);
                 af = a == null ? -1 : a;
                 lens = d == null ? 0 : d;
+                Long e = o.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+                shutter = e == null ? 0 : e;
                 if (m != null && m != mode) android.util.Log.i("GoWelMart", "focus mode " + (mode = m) + " nearest " + nearest);
             }
         };
@@ -407,14 +409,32 @@ final class Eye {
             turned();
         }
 
-        private boolean asked;
-        private long darkSince;
+        private boolean asked, mine;      // asked = the light is no longer switched by itself in this opening, mine = it was
+        private long darkSince, barsSince, litAt;
+        private volatile long shutter;
 
-        /** In the dark nothing fine can be read: the light goes on by itself, once, unless the person used the light button. */
-        private void dark(int m) {
+        /** A person pressed the light button: this counts, also at the next opening. */
+        void press(boolean on) {
+            if (on == lit) return;
+            asked = true;
+            mine = false;
+            mem.edit().putInt("lamp", on ? 1 : 2).apply();
+            light(on);
+        }
+
+        /**
+         * With the light the pictures are shorter and sharper, also in a lit room. It goes on by itself, once: in the dark, when the phone takes long pictures,
+         * or when bars are there and no IMEI was read for a second. Too much glare: off again, and it stays off.
+         */
+        private void lamp(int m, double glare, boolean bars, boolean imei) {
             long t = SystemClock.elapsedRealtime();
-            if (asked || m >= 50) { darkSince = 0; return; }
-            if (darkSince == 0) darkSince = t; else if (t - darkSince > 1000) { asked = true; light(true); }
+            int kept = mem.getInt("lamp", 0);
+            if (!asked && kept != 0) { asked = true; if (kept == 1) light(true); return; }
+            if (imei || !bars) barsSince = 0; else if (barsSince == 0) barsSince = t;
+            if (mine && lit && glare > .2 && barsSince != 0 && t - litAt > 2000 && t - barsSince > 2000) { mine = false; light(false); return; }
+            if (asked) return;
+            if (m >= 50 && shutter < 20000000) darkSince = 0; else if (darkSince == 0) darkSince = t;
+            if (darkSince != 0 && t - darkSince > 800 || barsSince != 0 && t - barsSince > 1000) { asked = mine = true; litAt = t; light(true); }
         }
 
         void light(boolean on) {
@@ -497,6 +517,9 @@ final class Eye {
                 boolean code = c.length() > 0;
                 blur = (!code || vain > 3) && blurred(q, cx, cy, cw, ch, turn);
                 boolean soft = blur, missing = vain > 3;
+                int n = 0;
+                for (String k : keys) if (imei(k)) n++;
+                boolean sure = n > 0;
                 i.put("af", af).put("blur", soft);
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
                 if (all && count < took.length) took[count] = first;
@@ -507,7 +530,7 @@ final class Eye {
                     if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, weak ? 1800 : 300); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.show(lines, keys, SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - t0));
-                    dark(i.optInt("m", 255));
+                    lamp(i.optInt("m", 255), i.optDouble("g"), i.optInt("st") > 1, sure);
                     watch(soft, code && !missing, (float) i.optDouble("ax", .5), (float) i.optDouble("ay", .5), i.optInt("st") > 1);
                     // a phone that needs long for so many points reads smaller pictures from now on
                     if (slow) { mem.edit().putBoolean("calm2", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
