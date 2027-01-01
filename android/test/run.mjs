@@ -64,6 +64,30 @@ async function team() {
   await js(`navigator.clipboard.writeText('Your link: https://gowelmart-factoryprice.github.io/x/qc/#${LINK}')`); await nap(1); sh(`am start -a in.gowelmart.CHANGE_LINK -n ${ACT}`); await nap(2); ok('Change the link', /Change the link/.test(ui())); await press(/^Paste the link$/); await nap(3); ok('pasted link works', !/Paste the link/.test(ui()) && await again());
   refuse = 'bad link'; await js('location.reload(),1'); ok('a stopped link is told', await sees(/This link has stopped/)); shot('43-stopped'); refuse = ''; await press(/^Back$/); ok('and goes on when it works again', await again());
   }
+  if (part.includes('eye')) {      // Scan QC with the phone's own camera; the virtual phone looks at test/label.png, a made-up box label
+    const arm = () => js(`window.EY={s:[],n:0,c:{},t:[],i:null};window.GWCodesOn=function(id,c,i){var e=window.EY;e.n++;e.i=i;e.t.push(i.ms);if(!e.t0)e.t0=Date.now();e.t1=Date.now();c.forEach(function(x){e.c[x[0]]=x});e.most=Math.max(e.most||0,c.length);if(c.length)e.last=c};window.GWCamState=function(id,s,m){window.EY.s.push(id+' '+s+' '+JSON.stringify(m||{}))},1`);
+    const box = `12,90,innerWidth-24,330`, st = () => js(`window.EY.s.join(' | ')`), busy = () => /Device \d+ is open|Client package: ?in\.gowelmart/i.test(sh('dumpsys media.camera')) && new RegExp('Client package: ?' + PK.replace(/\./g, '\\.')).test(sh('dumpsys media.camera'));
+    const want = ['490154203237518', '356938035643809', '8901234567894', '001234122612', 'GOWELMART-TEST-QR'], good = `${JSON.stringify(want)}.every(function(k){return window.EY.c[k]})`;
+    ok('the page finds the phone\'s own camera', await js(`window.GWScanCamApp&&GWScanCamApp.v()`) >= 1); await arm();
+    await js(`GWScanCamApp.open(1,${box}),1`); await nap(10); ok('the page knows that the question is open', /^1 asking/.test(await st()), await st()); shot('90-asks');
+    console.log('asked:', await press(/^(While using the app|Only this time)$/i, 4)); ok('the camera is there after a late answer', await until(`/1 up/.test(window.EY.s.join())`, 25), await st());
+    const read = await until(good, 30); shot('91-open'); ok('all five codes of the label', read, await js(`JSON.stringify(window.EY.c)`)); console.log('most codes in one picture:', await js('window.EY.most'), 'formats:', await js(`Object.values(window.EY.c).map(function(x){return x[1]}).join()`));
+    ok('positions are inside', await js(`Object.values(window.EY.c).every(function(x){return x[2]>0&&x[2]<1&&x[3]>0&&x[3]<1})`));
+    await js(`window.EY.n=0;window.EY.t=[];window.EY.t0=0,1`); await nap(6); console.log('load', sh('cat /proc/loadavg').trim(), 'pictures a second:', await js(`(window.EY.n/((window.EY.t1-window.EY.t0)/1000)).toFixed(1)`), 'ms for one, middle:', await js(`window.EY.t.sort(function(a,b){return a-b})[window.EY.t.length>>1]`), await js('JSON.stringify(window.EY.i)'));
+    await js(`GWScanCamApp.mark('#22c55e',2500),1`); shot('92-green');
+    await js(`GWScanCamApp.place(1,12,-100,innerWidth-24,330),1`); await nap(1); shot('93-cut'); await js(`GWScanCamApp.place(1,0,0,0,0),1`); await nap(1); shot('94-hidden');
+    await js(`GWScanCamApp.place(1,${box}),1`); await nap(1); const b = ui().match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/), dp = await js('devicePixelRatio'); sh(`input tap ${Math.round(180 * dp)} ${Math.round(+(b ? b[2] : 0) + 250 * dp)}`); shot('95-aim');
+    for (const z of ['2x', '3x', '1x', '1.5x']) { await press(/^Zoom$/, 3); await nap(1); shot('96-zoom-' + z); } ok('zoom button goes round', /text="1.5x"/.test(ui()));
+    await js('window.EY.c={},1'); ok('reads on after all that', await until(good, 20));
+    await js('GWScanCamApp.light(true),1'); await nap(1); console.log('states:', await st());
+    await js('GWScanCamApp.close(1),1'); await nap(2); ok('closed: camera free', !busy()); shot('97-closed'); await js('window.EY.n=0,1'); await nap(2); ok('no pictures after closing', await js('window.EY.n') === 0);
+    for (let i = 2; i < 6; i++) { await js(`GWScanCamApp.open(${i},${box}),1`); await nap(i % 2 ? 1 : 0.1); await js(`GWScanCamApp.close(${i}),1`); } await js(`window.EY.c={},GWScanCamApp.open(9,${box}),1`); ok('opens again after quick opening and closing', await until(good, 25), await st());
+    sh('input keyevent HOME'); await nap(3); ok('in the background: camera free', !busy()); sh(`am start -n ${ACT}`); await nap(3); ok('the page is told', /9 end/.test(await st()), await st());
+    await js(`window.EY.c={},GWScanCamApp.open(10,${box}),1`); ok('opens again after coming back', await until(good, 25)); ok('the camera is in use now', busy());
+    await js(`setTimeout(function(){location.reload()},30),1`); await nap(4); ok('a reload closes it', !busy()); await again(); shot('98-reloaded');
+    sh(`pm revoke ${PK} android.permission.CAMERA`); await start(); await again(); await arm(); await js(`GWScanCamApp.open(1,${box}),1`); await nap(3); await press(/^Don.t allow$/i, 4); ok('refused is told', await until(`/denied/.test(window.EY.s.join())`, 10), await st());
+    return;
+  }
   if (part.includes('photo')) {
   // photos
   // "Take photo" is the camera page in a frame (#cm). First the camera is refused and the phone's own one is used, then it is allowed: live view, shutter, phone's Back

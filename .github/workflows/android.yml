@@ -21,7 +21,7 @@ jobs:
         env:
           MSG: ${{ github.event.head_commit.message }}
           ALL: >-
-            [{"api": 36, "test": "stock"}, {"api": 34, "test": "stock"}, {"api": 36, "test": "stock-update"}, {"api": 36, "test": "purchase-scan", "back": "virtualscene"}, {"api": 34, "test": "warehouse-scan", "back": "virtualscene"}, {"api": 36, "test": "purchase-link"}, {"api": 36, "test": "purchase-photo"}, {"api": 36, "test": "warehouse-update"}, {"api": 34, "test": "warehouse-link"}, {"api": 34, "test": "warehouse-photo"}, {"api": 34, "test": "purchase-update"}, {"api": 30, "test": "purchase-link"}, {"api": 36, "test": "camera"}]
+            [{"api": 36, "test": "stock"}, {"api": 34, "test": "stock"}, {"api": 36, "test": "stock-update"}, {"api": 36, "test": "purchase-scan", "back": "virtualscene"}, {"api": 34, "test": "warehouse-scan", "back": "virtualscene"}, {"api": 36, "test": "purchase-eye", "back": "virtualscene", "pic": "label"}, {"api": 34, "test": "warehouse-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-link"}, {"api": 36, "test": "purchase-photo"}, {"api": 36, "test": "warehouse-update"}, {"api": 34, "test": "warehouse-link"}, {"api": 34, "test": "warehouse-photo"}, {"api": 34, "test": "purchase-update"}, {"api": 30, "test": "purchase-link"}, {"api": 36, "test": "camera"}]
         run: |
           W=$(printf '%s' "$MSG" | sed -n 's/.*\[only \([a-z-]*\)\].*/\1/p' | head -1)
           echo "tests=$(printf '%s' "$ALL" | jq -c --arg w "$W" '[.[]|select(.test|contains($w))]')" >> "$GITHUB_OUTPUT"
@@ -63,9 +63,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          # a picture of the QR code hangs in front of the virtual phone
+          # a picture of the QR code, or of a made-up box label, hangs in front of the virtual phone
           pre-emulator-launch-script: |
-            cp android/test/qr.png $ANDROID_HOME/emulator/resources/qr.png
+            cp android/test/${{ matrix.pic || 'qr' }}.png $ANDROID_HOME/emulator/resources/qr.png
             printf 'poster qr\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault qr.png\n' > $ANDROID_HOME/emulator/resources/Toren1BD.posters
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back ${{ matrix.back || 'emulated' }} -camera-front emulated
           script: sh android/test/run.sh ${{ matrix.test }}
