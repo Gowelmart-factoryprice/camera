@@ -130,12 +130,12 @@ final class Update {
         }
         busy = true;
         boolean second = quietly;
-        quietly = !quietly;      // "Try again" takes the other way
         show("Updating", "Downloading...", "Update now", this::start);
         page.go.setVisibility(View.GONE);
         JSONObject o = next;
         line.execute(() -> {
-            try { File f = load(o); if (second) install(f); else ui(() -> hand(f)); }
+            try { File f = load(o); quietly = !second; if (second) install(f);      // "Try again" after a download takes the other way
+                 else ui(() -> hand(f)); }
             catch (Exception e) { ui(() -> fail(e instanceof Wrong ? "The downloaded file is not right." : "The download did not work. Is the internet on?")); }
         });
     }
