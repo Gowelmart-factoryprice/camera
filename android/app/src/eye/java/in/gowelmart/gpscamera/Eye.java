@@ -520,12 +520,15 @@ final class Eye {
                 }
                 long first = SystemClock.elapsedRealtime() - t0;
                 JSONObject i = how(q, cx, cy, cw, ch, turn);
-                for (int k = weak ? 1 : 2; k > 0; k--) again(quick, q, cx, cy, cw, ch, turn, c, lines, keys);
+                long tl = SystemClock.elapsedRealtime();
+                // a strong phone looks as often as fits into 70 ms, at other places and in other ways
+                for (int k = weak ? 1 : 6, v = -1; k > 0 && v != vain && (k > 4 || SystemClock.elapsedRealtime() - tl < 70); k--) { v = vain; again(quick, q, cx, cy, cw, ch, turn, c, lines, keys); }
+                moved(q, cx, cy, cw, ch, turn);
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
                 boolean code = c.length() > 0;
-                blur = (!code || vain > 3) && blurred(q, cx, cy, cw, ch, turn);
-                boolean soft = blur, missing = vain > 3;
+                blur = (!code || vain > (weak ? 3 : 12)) && blurred(q, cx, cy, cw, ch, turn);
+                boolean soft = blur, missing = vain > (weak ? 3 : 12);
                 // how long a code takes from the moment its bars are sharp in view
                 if (code) codeAt = t0;
                 if (i.optInt("st") > 1) { gone = 0; if (barsAt == 0 && (code || !blurred(q, cx, cy, cw, ch, turn))) barsAt = t0; }
@@ -533,6 +536,7 @@ final class Eye {
                 i.put("sharp", barsAt > 0 ? SystemClock.elapsedRealtime() - barsAt : -1);
                 int n = 0;
                 for (String k : keys) if (imei(k)) n++;
+                if (n > 1) bothAt = t0;
                 boolean sure = n > 0;
                 i.put("af", af).put("blur", soft);
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
@@ -543,6 +547,7 @@ final class Eye {
                     if (over) return;
                     if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, weak ? 1800 : 300); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
+                    top.go(goX, goY);
                     top.show(lines, keys, SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - t0));
                     lamp(i.optInt("m", 255), i.optDouble("g"), i.optInt("st") > 1, sure);
                     watch(soft, code && !missing, (float) i.optDouble("ax", .5), (float) i.optDouble("ay", .5), i.optInt("st") > 1);
@@ -567,15 +572,17 @@ final class Eye {
         private void pick(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
             long now = SystemClock.elapsedRealtime();
             // sharp bars without a number yet: print waits a moment, so that the whole phone works for the number
-            if (want && tries == 0 && barsAt > 0 && now - codeAt > 3000 && now - barsAt < 800) return;
+            if (want && tries == 0 && barsAt > 0 && now - codeAt > 3000 && now - barsAt < 300) return;
             if (want) { want = false; tries = barsAt > 0 ? 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
             if (blur && ++waited < 10) return;      // a moment for the focus
             int wx = cx, wy = cy, ww = cw, wh = ch;
             boolean lies = turn % 180 != 0;
             int uw = lies ? ch : cw, uh = lies ? cw : ch, ux = 0, uy = 0;
-            float[] z = area;
+            // bars are there but not both IMEIs: every second look is a quick one at just these lines, because the digits are printed there too
+            boolean strip = texts % 2 == 1 && barsAt > 0 && hits > 0 && now - bothAt > 2500;
+            float[] z = strip ? lines(uw, uh) : area;
             // big names have few edges and can lie outside of it
-            if (z != null && texts % 2 == 1 && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
+            if (z != null && (strip || texts % 2 == 1) && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
                 int ex = Math.round(z[2] * uw), ey = Math.round(z[3] * uh);
                 ux = Math.round(z[0] * uw); uy = Math.round(z[1] * uh);
                 int sw = ex - ux & ~1, sh = ey - uy & ~1, kx, ky;
@@ -595,7 +602,7 @@ final class Eye {
             if (s > best) {
                 best = s;
                 taken = SystemClock.elapsedRealtime();
-                ox = ux; oy = uy; fw = uw; fh = uh;
+                ox = ux; oy = uy; fw = uw; fh = uh; atX = goX; atY = goY;
                 if (pic == null || pw != cw || ph != ch) { pic = new byte[cw * ch * 3 / 2]; Arrays.fill(pic, cw * ch, pic.length, (byte) 128); }
                 pw = cw;
                 ph = ch;
@@ -611,6 +618,7 @@ final class Eye {
             int w = fw, h = fh, mx = ox, my = oy, a = pw, c = ph, e = pt, smw = sw, smh = sh;
             byte[] sb = small;
             small = null;
+            float ax = atX, ay = atY;
             java.util.concurrent.atomic.AtomicBoolean said = new java.util.concurrent.atomic.AtomicBoolean();
             // the lines belong to the picture turned by "lean" degrees; the frames on the screen are turned back
             Say say = (l, lean, ms, quick) -> {
@@ -618,21 +626,64 @@ final class Eye {
                 me.runOnUiThread(() -> {
                     if (over) return;
                     boolean flat = lean % 180 != 0;
-                    if (l != null) try { top.print(upright(l, lean, w, h), w, h); } catch (JSONException ignored) { }
-                    try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", flat ? h : w).put("h", flat ? w : h).put("turn", lean).put("small", quick).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
+                    if (l != null) try { top.print(upright(l, lean, w, h), w, h, ax, ay); } catch (JSONException ignored) { }
+                    try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", flat ? h : w).put("h", flat ? w : h).put("turn", lean).put("imei", printed(l)).put("strip", strip).put("small", quick).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
                 });
             };
             // no answer in time: the page may ask again
             me.runOnUiThread(() -> postDelayed(() -> say.say(null, 0, 0, false), weak ? 15000 : 2000));
             // the way that codes or print stood last comes first
             int seen = SystemClock.elapsedRealtime() - codeAt < 3000 ? Math.floorMod(Math.round(angle / 90f) * 90, 360) : face;
-            boolean skip = bigLast && seen == face;      // the small copy has just given its big letters: now the small print
-            bigLast = false;
+            // a label with bars has no big letters, and when the small copy has just given them, the small print is next
+            boolean skip = strip || barsAt > 0 || SystemClock.elapsedRealtime() - bigAt < 1500 && seen == face;
             new Once(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, say).go(seen, skip);
         }
 
+        private volatile long bothAt = -9999;  // both IMEIs were read from bars
+        private volatile float goX, goY;       // how far the picture has moved since the start, in widths and heights
+        private float atX, atY;
+        private float[] wasX, wasY;
+
+        /** The part with the bars that were seen, and the print right above and below them. */
+        private float[] lines(int w, int h) {
+            int x0 = w, y0 = h, x1 = 0, y1 = 0;
+            for (int i = 0; i < hits; i++) { x0 = Math.min(x0, hx[i]); x1 = Math.max(x1, hx[i]); y0 = Math.min(y0, hy[i]); y1 = Math.max(y1, hy[i]); }
+            float u = h * .045f;
+            return new float[]{Math.max(0, x0 / (float) w - .12f), Math.max(0, (y0 - u) / h), Math.min(1, x1 / (float) w + .5f), Math.min(1, (y1 + u) / h)};
+        }
+
+        /** The picture's movement from one to the next, from its brightness by columns and by rows: frames around print that was read half a second ago go along with it. */
+        private void moved(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
+            ByteBuffer d = q.getPlanes()[0].getBuffer();
+            int[] to = ways(q.getPlanes()[0].getRowStride(), cx, cy, cw, ch, turn);
+            boolean side = turn % 180 != 0;
+            int w = side ? ch : cw, h = side ? cw : ch, N = 160;
+            float[] a = new float[N], b = new float[N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { int v = d.get(to[0] + x * w / N * to[1] + y * h / N * to[2]) & 255; a[x] += v; b[y] += v; }
+            if (wasX != null) { goX += slide(wasX, a) / N; goY += slide(wasY, b) / N; }
+            wasX = a;
+            wasY = b;
+        }
+
+        private float slide(float[] a, float[] b) {
+            int n = a.length, m = 24, at = 0;
+            float[] e = new float[2 * m + 1];
+            float low = Float.MAX_VALUE;
+            for (int s = -m; s <= m; s++) {
+                float u = 0, v = 0, t = 0;
+                int x0 = Math.max(0, -s), x1 = Math.min(n, n - s), c = x1 - x0;
+                for (int x = x0; x < x1; x++) { u += a[x]; v += b[x + s]; }
+                for (int x = x0; x < x1; x++) t += Math.abs(a[x] - u / c - b[x + s] + v / c);
+                e[s + m] = t / c;
+                if (e[s + m] < low) { low = e[s + m]; at = s; }
+            }
+            if (low > e[m] * .8f || Math.abs(at) == m) return 0;      // not clear: nothing has moved
+            float l = e[at + m - 1], r = e[at + m + 1], c = l + r - 2 * low;
+            return at + (c > 0 ? (l - r) / 2 / c : 0);
+        }
+
         private volatile int face;             // how the print stood the last time, 0 90 180 270
-        private volatile boolean bigLast;
+        private volatile long bigAt = -9999;
         private int spin, gone, miss;
         private volatile long barsAt, codeAt;  // since when sharp bars are in view (0 = none), last code
 
@@ -648,7 +699,7 @@ final class Eye {
             long ms() { return SystemClock.elapsedRealtime() - t0; }
 
             void go(int first, boolean skip) {
-                if (skip || sb == null) { full(first); return; }
+                if (skip || sb == null) { bigAt = -9999; full(first); return; }
                 // a weak phone tries one other direction in each look, in turn
                 int[] ways = weak ? new int[]{first, (first + 90 * (1 + spin++ % 3)) % 360} : new int[]{first, (first + 90) % 360, (first + 270) % 360, (first + 180) % 360};
                 best = first;
@@ -665,7 +716,7 @@ final class Eye {
                     JSONArray q = big(l, ways[i]);
                     if (q == null) { full(ways[i]); return; }
                     face = ways[i];
-                    bigLast = true;
+                    bigAt = SystemClock.elapsedRealtime();
                     say.say(q, ways[i], ms(), true);
                 });
             }
@@ -812,6 +863,19 @@ final class Eye {
         }
     }
 
+    private static final java.util.regex.Pattern IMEI = java.util.regex.Pattern.compile("IME[I1l|]\\s*([12])?\\s*[).:;]*\\s*((?:\\d\\s?){15})(?!\\d)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** IMEIs printed beside the word IMEI whose last digit is right: [[15 digits, 1 or 2, 0 = not said], ...]. */
+    private static JSONArray printed(JSONArray l) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; l != null && i < l.length(); i++) {
+            JSONArray a = l.optJSONArray(i);
+            java.util.regex.Matcher m = IMEI.matcher(a == null ? "" : a.optString(0));
+            while (m.find()) { String n = m.group(2).replaceAll("\\s", ""); if (luhn(n)) out.put(new JSONArray().put(n).put(m.group(1) == null ? 0 : m.group(1).charAt(0) - '0')); }
+        }
+        return out;
+    }
+
     private interface Say { void say(JSONArray l, int lean, long ms, boolean quick); }
 
     /** How much of it is real print: letters and digits of the lines the reader is sure of. Print that stands on its side or its head gives few of them. */
@@ -870,7 +934,7 @@ final class Eye {
             for (float[] l : lines) known |= x > Math.min(l[0], l[6]) - .02f && x < Math.max(l[2], l[4]) + .02f && y > Math.min(l[1], l[3]) - .02f && y < Math.max(l[5], l[7]) + .02f;
             if (!known) left[free++] = i;
         }
-        if (free == 0 || vain > 14 && vain++ % 3 != 0) return;
+        if (free == 0 || vain > (Runtime.getRuntime().availableProcessors() <= 4 ? 14 : 40) && vain++ % 3 != 0) return;
         // worn or soft bars show in one way of looking and not in the other: rows taken together, and how much the edges are sharpened
         int[] way = WAYS[vain % WAYS.length];
         int round = way[0] / 2, at = hy[left[any.nextInt(free)]], y0 = Math.max(2, at - 64), y1 = Math.min(h - 2, at + 64), rows = y1 - y0, W = w * 2;
@@ -1032,12 +1096,19 @@ final class Eye {
             postInvalidateOnAnimation();
         }
 
-        private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("\\d\\s*(GB|TB)\\b|\\d/(64|128|256|512)\\b|\\b(SAMSUNG|GALAXY|REDMI|POCO|XIAOMI|REALME|VIVO|OPPO|IQOO|MOTOROLA|MOTO|NOTHING|ONEPLUS|INFINIX|TECNO|LAVA|NOKIA|ITEL|HONOR|IPHONE|AI\\+|TESTPHONE"
+        private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("IME[I1l].{0,4}\\d{6}|\\d\\s*(GB|TB)\\b|\\d/(64|128|256|512)\\b|\\b(SAMSUNG|GALAXY|REDMI|POCO|XIAOMI|REALME|VIVO|OPPO|IQOO|MOTOROLA|MOTO|NOTHING|ONEPLUS|INFINIX|TECNO|LAVA|NOKIA|ITEL|HONOR|IPHONE|AI\\+|TESTPHONE"
                 + "|BLACK|WHITE|BLUE|GREEN|GR[AE]Y|SILVER|GOLD|GOLDEN|PURPLE|RED|PINK|VIOLET|LAVENDER|TITANIUM|BRONZE|ORANGE|YELLOW|CYAN|MINT|BROWN|MAROON|COPPER|BEIGE)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
         private final List<float[]> words2 = new ArrayList<>();
         private long printAt = -9999;
 
-        void print(JSONArray l, int w, int h) {
+        private float goX, goY, atX, atY;
+
+        void go(float x, float y) { if (x == goX && y == goY) return; goX = x; goY = y; if (!words2.isEmpty()) invalidate(); }
+
+        /** x, y = where the picture had moved to when it was taken, like go(). */
+        void print(JSONArray l, int w, int h, float x, float y) {
+            atX = x;
+            atY = y;
             words2.clear();
             for (int i = 0; i < l.length(); i++) {
                 JSONArray a = l.optJSONArray(i);
@@ -1081,7 +1152,8 @@ final class Eye {
             if (t - printAt < 900) {
                 p.setColor(0xff4ade80);
                 p.setStrokeWidth(3 * d);
-                for (float[] q : words2) c.drawRoundRect(q[0] * w - 3 * d, q[1] * h - 3 * d, q[2] * w + 3 * d, q[3] * h + 3 * d, 4 * d, 4 * d, p);
+                float gx = (goX - atX) * w, gy = (goY - atY) * h;
+                for (float[] q : words2) c.drawRoundRect(q[0] * w + gx - 3 * d, q[1] * h + gy - 3 * d, q[2] * w + gx + 3 * d, q[3] * h + gy + 3 * d, 4 * d, 4 * d, p);
             }
             if (t - aimAt < 2500) { p.setColor(ring); p.setStrokeWidth(3 * d); c.drawCircle(ax, ay, 28 * d, p); }
             if (words != null) {
