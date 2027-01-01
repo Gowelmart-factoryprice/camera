@@ -29,7 +29,7 @@ One small shell, four apps, for phones where Chrome does not install the pages. 
 - `looks` = 1: open and place take `{ r, light, shape }`: round corners and the app's own round buttons.
 - Battery saver (`saver(on)`, or `saver` in `open` / `place`; on unless switched off, kept on the phone): every camera picture is compared cheaply with the last one; it is read only when something changed, bars are unread or print is wanted, else about 5 times a second. After 60 s without a box, or 2 minutes without anything new, the camera pauses (states `pause`, `go`; meanwhile an empty `GWCodesOn` with `i.pause` every second). Always, also with the saver off: no reading while the picture is scrolled away (`i.hid`), slower when Android says that the phone is hot (`i.hot` 2 or 3). `i.fresh` = the picture became another one. Test: `-save`.
 - The other two apps have the empty `src/noeye` and stay small.
-- Tests: `-eye` (test/label.png, logo.png), `-office` (a made-up purchase of 20 phones with the live page, test/office). Virtual phones show no focus, no sharpness and no real speed.
+- Tests: `-eye` (test/label.png, logo.png), `-office` (a made-up purchase of 20 phones with the live page, test/office). `-mix` = the same purchase with another product after every box, glimpses of counted boxes and a pause. Virtual phones show no focus, no sharpness and no real speed.
 
 ## Updates
 `Update.java` reads `version.json` of the app's install folder when the app is opened (at most every 30 minutes). Installed version below `min`: the page is covered until the update is in. Below `code`: offered once a day, with Later. Without internet, or if anything goes wrong, the app can be used. The tests try a real update, also without internet, cancelled and left half way.
