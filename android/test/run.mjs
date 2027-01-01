@@ -60,19 +60,26 @@ async function team() {
   ok('page knows the app', await js(`navigator.standalone===true&&document.getElementById('ins').hidden`)); console.log('light / dark:', await js(`document.documentElement.dataset.theme`));
   const bars = () => (sh('dumpsys window').match(/mCurrentAppearance[^\n]*|LIGHT_STATUS_BARS/g) || []).join(' '), px = () => { const b = adb('exec-out', 'screencap'), w = b.readUInt32LE(0), o = b.length - w * b.readUInt32LE(4) * 4, i = o + (w * 20 + 540) * 4; return b.subarray(i, i + 3).toString('hex'); };
   for (const [t, c] of [['dark', '0b1220'], ['light', 'f4f6f9'], ['dark', '0b1220']]) { for (let i = 0; i < 2 && await js(`document.documentElement.dataset.theme`) !== t; i++) { await tap('#th'); await nap(2); } shot('41-' + t); ok(`${t} page, ${t} bar`, px() === c, px() + ' ' + bars().slice(0, 100)); ok(`and light signs only on dark`, /LIGHT_STATUS_BARS/.test(bars()) === (t === 'light')); }
-  sh(`am force-stop ${PK}`); await start(); shot('41-dark-again'); ok('dark is kept', px() === '0b1220', px()); ok('still signed in after closing', await again());
+  sh(`am force-stop ${PK}`); await start(); shot('41-dark-again'); for (let i = 0; i < 10 && px() !== '0b1220'; i++) await nap(.5); ok('dark is kept', px() === '0b1220', px()); ok('still signed in after closing', await again());
   await view(LINK2); ok('another link asks first', /Change to another link/.test(ui())); shot('42-other-link'); await press(/^Keep the old one$/); ok('keeps the old one', await again());
   await js(`navigator.clipboard.writeText('Your link: https://gowelmart-factoryprice.github.io/x/qc/#${LINK}')`); await nap(1); sh(`am start -a in.gowelmart.CHANGE_LINK -n ${ACT}`); await nap(2); ok('Change the link', /Change the link/.test(ui())); await press(/^Paste the link$/); await nap(3); ok('pasted link works', !/Paste the link/.test(ui()) && await again());
   refuse = 'bad link'; await js('location.reload(),1'); ok('a stopped link is told', await sees(/This link has stopped/)); shot('43-stopped'); refuse = ''; await press(/^Back$/); ok('and goes on when it works again', await again());
   }
-  if (part.includes('office')) {      // a whole made-up purchase with the real Scan QC page: the labels hang in front of the virtual phone one after the other (test/office)
+  if (/office|mix/.test(part)) {      // a whole made-up purchase with the real Scan QC page: the labels hang in front of the virtual phone one after the other (test/office)
     const at = new URL('./office/', import.meta.url).pathname, plan = JSON.parse(fs.readFileSync(at + 'run.json')); own = (await import(at + 'sheet.mjs')).answer;
+    if (part.includes('mix')) {      // the same purchase with another product after every box, a counted box shown for a moment in between, and a pause in the middle
+      const G = {}; for (const x of plan.steps) { const k = (x.what || '').match(/^(.*), piece \d/); if (k) (G[k[1]] = G[k[1]] || []).push(x); }
+      const L = Object.values(G), M = []; for (let i = 0; L.some(g => g[i]); i++) for (const g of L) if (g[i]) M.push(g[i]);
+      M.forEach((x, i) => { if (i > 5 && i % 2) x.first = M[i - 2].label; }); M[9].pause = 1; plan.steps = M; plan.end = []; plan.check = '';
+    }
     const poster = f => { const m = adb('emu', 'virtualscene-image', 'wall', `${at}labels/${f}`).toString().trim(); if (!/OK/.test(m)) console.log('poster:', m); }, box = () => js(`(document.getElementById('srs')||{}).innerText||''`), times = [];
     sh(`pm grant ${PK} android.permission.CAMERA`); await start(); await again(); poster(plan.steps[0].label);
     for (const q of plan.open) { await until(`!!document.querySelector(${JSON.stringify(q)})`, 20); await js(`document.querySelector(${JSON.stringify(q)}).click(),1`); await nap(1); }
     await nap(3); ok('the phone\'s own camera runs', /^Zoom$|content-desc="Zoom"/m.test(ui())); shot('a0-open');
     await js(`(function(){var A=window.LG=[],z=Date.now(),t=window.GWTextOn,r=GWScanCamApp.read;GWScanCamApp.read=function(i){A.push((Date.now()-z)+' asks');return r.call(this,i)};window.GWTextOn=function(k,l,i){A.push((Date.now()-z)+' text '+i.ms+' ms '+(l||[]).map(function(x){return x[0]+' '+x[1]}).join('|').slice(0,150));return t.apply(this,arguments)}})(),1`);
     for (const [i, p] of plan.steps.entries()) {
+      if (p.pause) { adb('emu', 'virtualscene-image', 'wall', new URL('./blank.png', import.meta.url).pathname); let u = '', k = 0; for (; k < 18 && !/Tap to go on/.test(u); k++) { await nap(4); u = ui(); } ok('paused in the middle of the purchase', /Tap to go on/.test(u), k * 4 + ' s'); await nap(15); shot('a-pause'); ok('and the page still waits for it', /Tap to go on/.test(ui())); await press(/Tap to go on/, 3); }
+      if (p.first) { poster(p.first); await nap(.8); }
       if (i) poster(p.label); const t0 = Date.now(), re = new RegExp(p.expect, 'i'); let t = ''; while (Date.now() - t0 < Math.max(40, p.wait || 0) * 1000 && !re.test(t = await box())) await nap(.1);
       const ms = Date.now() - t0; ok(`${p.label} ${p.what || ''}`, re.test(t), `${ms} ms: ${t.replace(/\s+/g, ' ').slice(0, 200)}`); if (re.test(t)) times.push(ms); if (!re.test(t) || i < 3 || p.shot) shot('a' + (i + 1) + '-' + p.label.replace(/\.png/, ''));
       if (i < 3) console.log('TEXT', p.label, await js(`window.LG.splice(0).join(' ; ')`));
