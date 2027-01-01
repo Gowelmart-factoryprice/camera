@@ -18,6 +18,14 @@ One small shell, four apps, for phones where Chrome does not install the pages. 
 ## The private link (Purchase, Warehouse)
 **It must never be in this repository, in an APK or on a page: all of them are public.** Each phone gets it once: from "Connect the app" on the install page (only when that browser already has it), or in the app with "Scan QR code" (the code that the purchase Sheet shows under Phone page link; `Scan.java`, `Code.java`, read on the phone itself) or "Paste the link". It stays in the app's own memory, which is left out of backups, also after updates. A different link is only taken after a question. Long press on the app's icon: "Change the link". Tests use a made-up link and a made-up Sheet (`sheet()` in `test/run.mjs`).
 
+## Scan QC with the phone's own camera (Purchase, Warehouse)
+`src/eye`: `Eye.java` shows the camera (CameraX) on top of the page, in the rectangle that the page gives, and reads barcodes with ZXing-C++, the same reader as the page's own. `Read.java` reads print (ML Kit, model inside the app) when the page asks. Nothing is saved or sent, and ML Kit's usage reports are taken out in the manifest. The app only reads; the page decides, makes the sounds and wants every code twice.
+- The page's side: `window.GWScanCamApp` (v, open, place, read, light, mark, close) in `bridge.js`; the answers go to `GWCodesOn`, `GWTextOn`, `GWCamState`. The page's description is in the site's `lib/scan/README.txt`.
+- If the camera does not start, the page is told `busy` and uses the web camera. An app that ended twice while opening the camera (`eyeBad<version>`) does not try again until the next version; the same for print (`...t`).
+- A phone that needs more than 130 ms for a picture reads smaller ones from then on (`calm`).
+- The other two apps have the empty `src/noeye` and stay small.
+- Tests: `-eye` (test/label.png, logo.png), `-office` (a made-up purchase of 20 phones with the live page, test/office). Virtual phones show no focus, no sharpness and no real speed.
+
 ## Updates
 `Update.java` reads `version.json` of the app's install folder when the app is opened (at most every 30 minutes). Installed version below `min`: the page is covered until the update is in. Below `code`: offered once a day, with Later. Without internet, or if anything goes wrong, the app can be used. The tests try a real update from version 1 to 2.
 
