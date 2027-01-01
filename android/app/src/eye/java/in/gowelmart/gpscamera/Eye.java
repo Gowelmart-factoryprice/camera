@@ -579,7 +579,7 @@ final class Eye {
             boolean lies = turn % 180 != 0;
             int uw = lies ? ch : cw, uh = lies ? cw : ch, ux = 0, uy = 0;
             // bars are there but not both IMEIs: every second look is a quick one at just these lines, because the digits are printed there too
-            boolean strip = texts % 2 == 1 && barsAt > 0 && hits > 0 && now - bothAt > 2500;
+            boolean strip = texts % 2 == 1 && barsAt > 0 && opens > 0 && now - bothAt > 2500;
             float[] z = strip ? lines(uw, uh) : area;
             // big names have few edges and can lie outside of it
             if (z != null && (strip || texts % 2 == 1) && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
@@ -647,7 +647,7 @@ final class Eye {
         /** The part with the bars that were seen, and the print right above and below them. */
         private float[] lines(int w, int h) {
             int x0 = w, y0 = h, x1 = 0, y1 = 0;
-            for (int i = 0; i < hits; i++) { x0 = Math.min(x0, hx[i]); x1 = Math.max(x1, hx[i]); y0 = Math.min(y0, hy[i]); y1 = Math.max(y1, hy[i]); }
+            for (int k = 0; k < opens; k++) { int i = open[k]; x0 = Math.min(x0, hx[i]); x1 = Math.max(x1, hx[i]); y0 = Math.min(y0, hy[i]); y1 = Math.max(y1, hy[i]); }
             float u = h * .045f;
             return new float[]{Math.max(0, x0 / (float) w - .12f), Math.max(0, (y0 - u) / h), Math.min(1, x1 / (float) w + .5f), Math.min(1, (y1 + u) / h)};
         }
@@ -846,7 +846,8 @@ final class Eye {
     }
 
     private final int[] hx = new int[40], hy = new int[40];      // where how() saw bars
-    private int hits, vain;
+    private int hits, vain, opens;
+    private int[] open;          // those of them that no code was read from, by number
     private final java.util.Random any = new java.util.Random();
     private static final int[][] WAYS = {{1, 10}, {3, 6}, {3, 10}, {9, 6}, {1, 3}, {3, 3}};      // rows, twice the sharpening
     private float[] wv, ws, wsum, wo;
@@ -870,11 +871,18 @@ final class Eye {
         JSONArray out = new JSONArray();
         for (int i = 0; l != null && i < l.length(); i++) {
             JSONArray a = l.optJSONArray(i);
-            java.util.regex.Matcher m = IMEI.matcher(a == null ? "" : a.optString(0));
+            if (a == null) continue;
+            // "IMEI 1:" and its number can come as two lines
+            String t = a.optString(0);
+            JSONArray b = l.optJSONArray(i + 1);
+            if (b != null && ALONE.matcher(t).matches()) t += " " + b.optString(0);
+            java.util.regex.Matcher m = IMEI.matcher(t);
             while (m.find()) { String n = m.group(2).replaceAll("\\s", ""); if (luhn(n)) out.put(new JSONArray().put(n).put(m.group(1) == null ? 0 : m.group(1).charAt(0) - '0')); }
         }
         return out;
     }
+
+    private static final java.util.regex.Pattern ALONE = java.util.regex.Pattern.compile("\\W*IME[I1l|]\\s*[12]?\\s*[).:;]*\\s*", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private interface Say { void say(JSONArray l, int lean, long ms, boolean quick); }
 
@@ -924,7 +932,7 @@ final class Eye {
     private void again(BarcodeReader reader, ImageProxy q, int cx, int cy, int cw, int ch, int turn, JSONArray c, List<float[]> lines, List<String> keys) throws JSONException {
         int have = 0;
         for (int i = 0; i < c.length(); i++) if (imei(c.getJSONArray(i).getString(0))) have++;
-        if (have > 1) { vain = 0; return; }
+        if (have > 1) { vain = 0; opens = 0; return; }
         boolean side = turn % 180 != 0;
         int w = side ? ch : cw, h = side ? cw : ch, free = 0;
         int[] left = new int[hits];
@@ -934,6 +942,8 @@ final class Eye {
             for (float[] l : lines) known |= x > Math.min(l[0], l[6]) - .02f && x < Math.max(l[2], l[4]) + .02f && y > Math.min(l[1], l[3]) - .02f && y < Math.max(l[5], l[7]) + .02f;
             if (!known) left[free++] = i;
         }
+        open = left;
+        opens = free;
         if (free == 0 || vain > (Runtime.getRuntime().availableProcessors() <= 4 ? 14 : 40) && vain++ % 3 != 0) return;
         // worn or soft bars show in one way of looking and not in the other: rows taken together, and how much the edges are sharpened
         int[] way = WAYS[vain % WAYS.length];
@@ -1098,6 +1108,7 @@ final class Eye {
 
         private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("IME[I1l].{0,4}\\d{6}|\\d\\s*(GB|TB)\\b|\\d/(64|128|256|512)\\b|\\b(SAMSUNG|GALAXY|REDMI|POCO|XIAOMI|REALME|VIVO|OPPO|IQOO|MOTOROLA|MOTO|NOTHING|ONEPLUS|INFINIX|TECNO|LAVA|NOKIA|ITEL|HONOR|IPHONE|AI\\+|TESTPHONE"
                 + "|BLACK|WHITE|BLUE|GREEN|GR[AE]Y|SILVER|GOLD|GOLDEN|PURPLE|RED|PINK|VIOLET|LAVENDER|TITANIUM|BRONZE|ORANGE|YELLOW|CYAN|MINT|BROWN|MAROON|COPPER|BEIGE)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+        private static final java.util.regex.Pattern OTHER = java.util.regex.Pattern.compile("@|www|\\.(com|in|net)\\b|\\b(LTD|LIMITED|PVT|INDIA|TECHNOLOGY|ROAD|FLOOR|COMMUNITY|MOBILE PHONE|CAMERA|DISPLAY|BATTERY)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
         private final List<float[]> words2 = new ArrayList<>();
         private long printAt = -9999;
 
@@ -1112,7 +1123,7 @@ final class Eye {
             words2.clear();
             for (int i = 0; i < l.length(); i++) {
                 JSONArray a = l.optJSONArray(i);
-                if (a == null || a.optString(0).length() > 40 || !LABEL.matcher(a.optString(0)).find()) continue;
+                if (a == null || a.optString(0).length() > 40 || !LABEL.matcher(a.optString(0)).find() || OTHER.matcher(a.optString(0)).find()) continue;
                 words2.add(new float[]{(float) a.optDouble(2) / w, (float) a.optDouble(3) / h, (float) (a.optDouble(2) + a.optDouble(4)) / w, (float) (a.optDouble(3) + a.optDouble(5)) / h});
             }
             printAt = SystemClock.uptimeMillis();
