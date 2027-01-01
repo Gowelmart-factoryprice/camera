@@ -6,7 +6,9 @@ fs.mkdirSync(dir, { recursive: true });
 const adb = (...a) => X('adb', a, { maxBuffer: 1e9 }), sh = c => adb('shell', c).toString(), nap = s => new Promise(r => setTimeout(r, s * 1000));
 const shot = n => fs.writeFileSync(`${dir}/${n}.png`, adb('exec-out', 'screencap', '-p'));
 const ok = (n, v, more = '') => { res.push([!!v, n]); console.log(v ? 'PASS' : 'FAIL', n, more); };
-const ui = () => { try { sh('uiautomator dump /sdcard/u.xml'); return sh('cat /sdcard/u.xml'); } catch { return ''; } };
+const dump = () => { try { sh('uiautomator dump /sdcard/u.xml'); return sh('cat /sdcard/u.xml'); } catch { return ''; } };
+// the virtual phone's own home screen sometimes hangs, and its question covers the app: only that question is closed, never one about our app
+const ui = () => { let u = dump(); for (let i = 0; i < 4 && /(Launcher|System UI|Google|Chrome)[^"]* (isn.t responding|keeps stopping)/.test(u); i++) { const b = u.match(/text="(?:Wait|Close app)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/); if (!b) break; console.log('the virtual phone itself hangs:', (u.match(/text="([^"]*(?:responding|stopping))"/) || [])[1]); sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); u = dump(); } return u; };
 async function press(re, tries = 8) {
   for (; tries--;) { for (const m of ui().matchAll(/<node [^>]*>/g)) { const t = (m[0].match(/ text="([^"]*)"/) || [])[1], d = (m[0].match(/content-desc="([^"]*)"/) || [])[1]; if (re.test(t) || re.test(d)) { const [a, b, c, e] = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); sh(`input tap ${(a + c) >> 1} ${(b + e) >> 1}`); return t || d; } } await nap(1); }
   return '';

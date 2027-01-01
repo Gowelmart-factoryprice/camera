@@ -43,7 +43,7 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 24      # starting the virtual phone alone can take ten
     strategy: { fail-fast: false, matrix: { include: '${{ fromJSON(needs.build.outputs.tests) }}' } }
     steps:
       - uses: actions/checkout@v4
