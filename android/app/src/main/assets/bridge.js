@@ -68,11 +68,12 @@
     // Scan QC with the phone's own camera, drawn on top of the page in the given rectangle (Eye.java). id = a number of the page, one camera at a time
     if (window.GWEYE) {
       var eye = function (id, w, o) { o = o || {}; o.do = 'eye'; o.n = id; o.go = w; call(o).catch(function () { }); }, last = 0;
-      var at = function (x, y, w, h) { return { x: x, y: y, w: w, h: h, vw: window.innerWidth }; };
+      var at = function (x, y, w, h, o) { o = o || {}; return { x: x, y: y, w: w, h: h, vw: window.innerWidth, r: +o.r || 0, light: !!o.light, shape: !!o.shape }; };
       window.GWScanCamApp = {
         v: function () { return 2; },
-        open: function (id, x, y, w, h) { last = id; eye(id, 'open', at(x, y, w, h)); },
-        place: function (id, x, y, w, h) { eye(id, 'place', at(x, y, w, h)); },
+        looks: 1,      // open and place take a sixth value: { r: round corners, light: the app's own light button, shape: a button that answers with the state 'shape' }
+        open: function (id, x, y, w, h, o) { last = id; eye(id, 'open', at(x, y, w, h, o)); },
+        place: function (id, x, y, w, h, o) { eye(id, 'place', at(x, y, w, h, o)); },
         read: function (id) { eye(id, 'text'); },
         light: function (on) { eye(last, 'light', { on: !!on }); },
         mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },

@@ -20,10 +20,10 @@ android {
             f.buildConfigField 'String', 'TEAM', "\"$link\""                 // p, q = opened with this team's private link; s = the main stock site; empty = the camera
         }
         def qc = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/'
-        camera { one(it, 'in.gowelmart.gpscamera', '1', '1.0', '/camera/', 'camera/app/', '') }
-        purchase { one(it, 'in.gowelmart.purchase', '4', '1.3', qc, 'camera/purchase/', 'p') }
-        stock { one(it, 'in.gowelmart.stock', '1', '1.0', '/gowelmart.github.io-gowelmart-smartphone-status-/', 'camera/stock/', 's') }
-        warehouse { one(it, 'in.gowelmart.warehouse', '4', '1.3', qc, 'camera/warehouse/', 'q') }
+        camera { one(it, 'in.gowelmart.gpscamera', '2', '1.1', '/camera/', 'camera/app/', '') }
+        purchase { one(it, 'in.gowelmart.purchase', '5', '1.4', qc, 'camera/purchase/', 'p') }
+        stock { one(it, 'in.gowelmart.stock', '2', '1.1', '/gowelmart.github.io-gowelmart-smartphone-status-/', 'camera/stock/', 's') }
+        warehouse { one(it, 'in.gowelmart.warehouse', '5', '1.4', qc, 'camera/warehouse/', 'q') }
     }
     sourceSets {
         // src/eye = barcodes with the phone's own camera; the other two apps stay small without it

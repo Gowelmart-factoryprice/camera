@@ -22,12 +22,17 @@ One small shell, four apps, for phones where Chrome does not install the pages. 
 `src/eye`: `Eye.java` shows the camera (CameraX) on top of the page, in the rectangle that the page gives, and reads barcodes with ZXing-C++, the same reader as the page's own. `Read.java` reads print (ML Kit, model inside the app) when the page asks. Nothing is saved or sent, and ML Kit's usage reports are taken out in the manifest. The app only reads; the page decides, makes the sounds and wants every code twice.
 - The page's side: `window.GWScanCamApp` (v, open, place, read, light, mark, close) in `bridge.js`; the answers go to `GWCodesOn`, `GWTextOn`, `GWCamState`. The page's description is in the site's `lib/scan/README.txt`.
 - If the camera does not start, the page is told `busy` and uses the web camera. An app that ended twice while opening the camera (`eyeBad<version>`) does not try again until the next version; the same for print (`...t`).
-- A phone that needs more than 130 ms for a picture reads smaller ones from then on (`calm`).
+- A phone that needs more than 260 ms for a full search reads smaller pictures from then on (`calm2`).
+- The IMEI has the finest bars, so it comes first: every second picture is searched only for level Code 128, and while the IMEI is missing, one place with unread bars is looked at again, sharpened (`again`). Only a 15-digit number with the right check digit is taken from that.
+- Focus: continuous, a tap, and by itself on the bars or the densest print when the picture stays blurred. Too near for the lens = "Move back a little". The first zoom is chosen from the lens's nearest distance (`fits`). In the dark the light goes on once by itself.
+- Print: the part with the label and, for letters that fill the picture, a small copy of the whole picture. Every request gets one answer, at the latest after 2 s (15 s on 4 cores or fewer).
+- `looks` = 1: open and place take `{ r, light, shape }`: round corners and the app's own round buttons.
 - The other two apps have the empty `src/noeye` and stay small.
 - Tests: `-eye` (test/label.png, logo.png), `-office` (a made-up purchase of 20 phones with the live page, test/office). Virtual phones show no focus, no sharpness and no real speed.
 
 ## Updates
-`Update.java` reads `version.json` of the app's install folder when the app is opened (at most every 30 minutes). Installed version below `min`: the page is covered until the update is in. Below `code`: offered once a day, with Later. Without internet, or if anything goes wrong, the app can be used. The tests try a real update from version 1 to 2.
+`Update.java` reads `version.json` of the app's install folder when the app is opened (at most every 30 minutes). Installed version below `min`: the page is covered until the update is in. Below `code`: offered once a day, with Later. Without internet, or if anything goes wrong, the app can be used. The tests try a real update, also without internet, cancelled and left half way.
+The file goes to the phone's own installer, like a download from Chrome, because the quiet way (PackageInstaller) hung on a real Xiaomi phone and hid its warnings; that way is only the second try. While installing there are always Try again, Download in Chrome and Go on without it. Updaters up to Purchase / Warehouse 1.3 and Camera / Stock 1.0 still have the old way: they show `name` of `version.json`, so the way out stands in it. `v` is the plain number for the newer ones.
 
 ## New version
 1. Change the version code (+1) and name of that app in `app/build.gradle`, then push to a branch. The workflow "Android app" builds all four and tries them on virtual phones (`test/run.sh`).

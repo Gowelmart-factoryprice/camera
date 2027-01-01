@@ -39,7 +39,7 @@ final class Read {
                     if (r == null) r = TextRecognition.getClient(new TextRecognizerOptions.Builder().setExecutor(job).build());
                     r.process(InputImage.fromByteArray(nv21, w, h, turn, InputImage.IMAGE_FORMAT_NV21)).addOnCompleteListener(job, t -> {
                         JSONArray l = null;
-                        try { if (t.isSuccessful()) l = lines(t.getResult()); } catch (Exception ignored) { }
+                        try { if (t.isSuccessful()) l = lines(t.getResult()); else r = null; } catch (Exception ignored) { }
                         busy = false;
                         out.lines(l, SystemClock.elapsedRealtime() - t0);
                     });

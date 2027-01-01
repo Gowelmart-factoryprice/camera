@@ -1,5 +1,20 @@
 package in.gowelmart.gpscamera;
 
+import android.graphics.Bitmap;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
+import java.util.HashMap;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
+import android.util.SizeF;
+import androidx.annotation.OptIn;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.Camera2Interop;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
+import androidx.camera.core.FocusMeteringResult;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -116,6 +131,7 @@ final class Eye {
     void place(int n, JSONObject at) {
         if (now == null || now.n != n) return;
         double k = web.getWidth() / Math.max(1, at.optDouble("vw", 1));
+        now.looks((float) (at.optDouble("r", 0) * k), at.optBoolean("light"), at.optBoolean("shape"));
         int x = (int) Math.round(at.optDouble("x") * k), y = (int) Math.round(at.optDouble("y") * k), w = (int) Math.round(at.optDouble("w") * k), h = (int) Math.round(at.optDouble("h") * k);
         Rect r = new Rect(x, y, x + w, y + h);
         boolean seen = w > 0 && h > 0 && r.intersect(0, 0, web.getWidth(), web.getHeight());
@@ -141,7 +157,7 @@ final class Eye {
     /** One sharp picture is read for printed text. Answer: { id, l, i }. */
     void text(int n) { if (now != null && now.n == n) now.want = true; }
 
-    void light(int n, boolean on) { if (now != null && now.n == n) now.light(on); }
+    void light(int n, boolean on) { if (now != null && now.n == n) now.press(on); }
 
     void mark(int colour, int ms) { if (now != null) now.top.mark(colour, ms); }
 
@@ -158,10 +174,13 @@ final class Eye {
         final Top top;
         private final Told told;
         private final PreviewView view;
-        private final TextView zoom;
+        private final TextView zoom, lamp, shape;
+        private float corner;
+        private boolean lit, hasLamp;
         private final LifecycleRegistry life = new LifecycleRegistry(this);
         private final ExecutorService line = Executors.newSingleThreadExecutor();
-        private final BarcodeReader reader;
+        private final BarcodeReader reader, flat, quick;
+        private final boolean weak = Runtime.getRuntime().availableProcessors() <= 4;
         private ProcessCameraProvider all;
         private Camera cam;
         private ImageAnalysis read;
@@ -185,35 +204,68 @@ final class Eye {
             in.addView(top = new Top(me), new LayoutParams(-1, -1));
             addView(in, new LayoutParams(-1, -1));
             float d = getResources().getDisplayMetrics().density;
-            zoom = new TextView(me);
-            zoom.setTextColor(Color.WHITE);
-            zoom.setTextSize(16);
-            zoom.setGravity(Gravity.CENTER);
-            zoom.setMinWidth(Math.round(58 * d));
-            zoom.setMinHeight(Math.round(44 * d));
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xb0000000);
-            g.setCornerRadius(10 * d);
-            zoom.setBackground(g);
-            zoom.setContentDescription("Zoom");
+            zoom = round("Zoom", 0, d);
             zoom.setOnClickListener(v -> { near = near < 1.4f ? 1.5f : near < 1.9f ? 2 : near < 2.9f ? 3 : 1; zoom(true); });
-            LayoutParams l = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
-            l.setMargins(0, 0, Math.round(10 * d), Math.round(10 * d));
-            addView(zoom, l);
-            // a little nearer from the start: a box held at arm's length then fills the picture, and the pictures stay sharp because the sensor has more points than are read
-            near = mem.getFloat("near", 1.5f);
+            lamp = round("Light", 1, d);
+            lamp.setText("\u26A1\uFE0E");
+            lamp.setOnClickListener(v -> press(!lit));
+            shape = round("Shape", 2, d);
+            shape.setText("\u2922");
+            shape.setOnClickListener(v -> tell("shape", null, null));
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
+            });
+            // 0 = not chosen by a person: fits() finds it once the lens is known
+            near = mem.getFloat("near2", 0);
             zoom(false);
             touch();
+            // the IMEI first: bars of its kind that lie level take a tenth of the time of the search for everything in every direction
+            reader = look(true, EnumSet.of(BarcodeReader.Format.EAN_13, BarcodeReader.Format.EAN_8, BarcodeReader.Format.UPC_A, BarcodeReader.Format.CODE_128, BarcodeReader.Format.CODE_39, BarcodeReader.Format.QR_CODE, BarcodeReader.Format.DATA_MATRIX));
+            flat = look(false, reader.getOptions().getFormats());
+            quick = look(false, EnumSet.of(BarcodeReader.Format.CODE_128));
+            life.setCurrentState(Lifecycle.State.CREATED);
+        }
+
+        // a round button on the picture, counted from the lower right corner
+        private TextView round(String name, int place, float d) {
+            TextView b = new TextView(me);
+            int s = Math.round(48 * d), gap = Math.round(10 * d);
+            b.setTextColor(Color.WHITE);
+            b.setTextSize(place == 0 ? 14 : 20);
+            b.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(0x99000000);
+            b.setBackground(g);
+            b.setContentDescription(name);
+            if (place > 0) b.setVisibility(GONE);
+            LayoutParams l = new LayoutParams(s, s, Gravity.BOTTOM | Gravity.RIGHT);
+            l.setMargins(0, 0, gap + place * (s + gap), gap);
+            addView(b, l);
+            return b;
+        }
+
+        /** What the page wants to see: rounded corners, and the buttons that it does not draw itself. */
+        void looks(float r, boolean light, boolean form) {
+            if (r != corner) { corner = r; setClipToOutline(r > 0); invalidateOutline(); }
+            hasLamp = light;
+            lamp.setVisibility(light && cam != null && cam.getCameraInfo().hasFlashUnit() ? VISIBLE : GONE);
+            shape.setVisibility(form ? VISIBLE : GONE);
+            ((LayoutParams) shape.getLayoutParams()).gravity = Gravity.TOP | Gravity.RIGHT;
+            ((LayoutParams) shape.getLayoutParams()).setMargins(0, Math.round(10 * getResources().getDisplayMetrics().density), Math.round(10 * getResources().getDisplayMetrics().density), 0);
+        }
+
+        private BarcodeReader look(boolean all, java.util.Set<? extends BarcodeReader.Format> kinds) {
             BarcodeReader.Options o = new BarcodeReader.Options();
-            o.setFormats(EnumSet.of(BarcodeReader.Format.EAN_13, BarcodeReader.Format.EAN_8, BarcodeReader.Format.UPC_A, BarcodeReader.Format.CODE_128, BarcodeReader.Format.CODE_39, BarcodeReader.Format.QR_CODE, BarcodeReader.Format.DATA_MATRIX));
+            o.setFormats(kinds);
             o.setTryHarder(true);
-            o.setTryRotate(true);
+            o.setTryRotate(all);
             o.setTryInvert(false);
-            o.setTryDownscale(true);
+            o.setTryDownscale(all);
             o.setMinLineCount(3);      // not less: a tilted, blurred product barcode was then read as another one
             o.setMaxNumberOfSymbols(12);
-            reader = new BarcodeReader(o);
-            life.setCurrentState(Lifecycle.State.CREATED);
+            return new BarcodeReader(o);
         }
 
         @NonNull
@@ -229,7 +281,7 @@ final class Eye {
             ListenableFuture<ProcessCameraProvider> f = ProcessCameraProvider.getInstance(me.getApplicationContext());
             f.addListener(() -> {
                 if (over) return;
-                try { all = f.get(); bind(mem.getBoolean("calm", false)); } catch (Exception e) { broke(e); }
+                try { all = f.get(); bind(mem.getBoolean("calm2", false)); } catch (Exception e) { broke(e); }
             }, ContextCompat.getMainExecutor(me));
         }
 
@@ -244,6 +296,79 @@ final class Eye {
                     .setResolutionStrategy(new ResolutionStrategy(new Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build();
         }
 
+        // ---- focus: the phone's own continuous focus, and what it says about itself ----
+        private volatile int af = -1;
+        private volatile float lens;      // 1 / metres, the larger the nearer; 0 = not told
+        private float nearest;             // the same for the nearest distance that can be sharp
+        private final CameraCaptureSession.CaptureCallback said = new CameraCaptureSession.CaptureCallback() {
+            private int mode = -1;
+            @Override
+            public void onCaptureCompleted(@NonNull CameraCaptureSession s, @NonNull CaptureRequest q, @NonNull TotalCaptureResult o) {
+                Integer a = o.get(CaptureResult.CONTROL_AF_STATE), m = o.get(CaptureResult.CONTROL_AF_MODE);
+                Float d = o.get(CaptureResult.LENS_FOCUS_DISTANCE);
+                af = a == null ? -1 : a;
+                lens = d == null ? 0 : d;
+                Long e = o.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+                shutter = e == null ? 0 : e;
+                if (m != null && m != mode) android.util.Log.i("GoWelMart", "focus mode " + (mode = m) + " nearest " + nearest);
+            }
+        };
+
+        /**
+         * The zoom that shows about 13 cm, a whole label, from a distance at which this lens can be sharp.
+         * Many main cameras can't focus nearer than 10 cm, those with large sensors not nearer than 20 cm: these need more zoom, so that nobody goes too near.
+         */
+        @OptIn(markerClass = ExperimentalCamera2Interop.class)
+        private float fits(CameraInfo i) {
+            try {
+                Camera2CameraInfo c = Camera2CameraInfo.from(i);
+                Float n = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+                float[] f = c.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                SizeF s = c.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                nearest = n == null || n < 2 ? 0 : n;      // less than that is no real answer
+                if (nearest <= 0 || f == null || f.length == 0 || s == null) return 1.5f;
+                float wide = 1.3f / nearest * Math.min(s.getWidth(), s.getHeight()) / f[0], z = wide / .13f;
+                android.util.Log.i("GoWelMart", "nearest " + 100 / nearest + " cm, zoom " + z);
+                return z < 1.7f ? 1.5f : 2;      // never 1: people then hold the box too near, and the picture is soft
+            } catch (RuntimeException e) { return 1.5f; }
+        }
+
+        @OptIn(markerClass = ExperimentalCamera2Interop.class)
+        private void listen(Preview.Builder b) { new Camera2Interop.Extender<>(b).setSessionCaptureCallback(said); }
+
+        private long heldTill, tappedAt, blurSince, codeSeen, sharpened;
+
+        /** One focus on a point, held for some seconds; then the continuous focus goes on. */
+        private void focus(float x, float y, boolean finger) {
+            if (cam == null) return;
+            long t = SystemClock.elapsedRealtime();
+            heldTill = t + (finger ? 5000 : 2000);
+            sharpened = t;
+            if (finger) { tappedAt = t; top.aim(x, y); }
+            FocusMeteringAction a = new FocusMeteringAction.Builder(view.getMeteringPointFactory().createPoint(x, y), finger ? FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE : FocusMeteringAction.FLAG_AF).setAutoCancelDuration(finger ? 5 : 2, TimeUnit.SECONDS).build();
+            ListenableFuture<FocusMeteringResult> f = cam.getCameraControl().startFocusAndMetering(a);
+            f.addListener(() -> {
+                boolean good = false;
+                try { good = f.get().isFocusSuccessful(); } catch (Exception ignored) { }
+                if (!over && finger && tappedAt == t) top.aimed(good);
+            }, ContextCompat.getMainExecutor(me));
+        }
+
+        /** After every picture, on the main thread. */
+        private void watch(boolean blurred, boolean code, float x, float y, boolean bars) {
+            long t = SystemClock.elapsedRealtime();
+            if (code) codeSeen = t;
+            if (!blurred || code) { blurSince = 0; top.say(tilt ? "Bright spot. Tilt the box a little" : null); return; }
+            if (blurSince == 0) blurSince = t;
+            long l = t - blurSince;
+            // the box moved after the tap: don't keep a focus that is wrong now
+            if (t < heldTill && l > 700 && t - sharpened > 1500) { heldTill = 0; cam.getCameraControl().cancelFocusAndMetering(); }
+            // the continuous focus sometimes stays on the wrong distance: one look by itself, never while the phone is searching
+            if (l > (bars ? 500 : 900) && t - codeSeen > 900 && t - sharpened > 3500 && af != CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN && af != CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) focus(x * vw, y * vh, false);
+            boolean close = nearest > 0 && lens > .85f * nearest;
+            if (l > (close ? 800 : 2500)) top.say(close ? "Too close. Move back a little" : "Not sharp. Move back a little");
+        }
+
         private void bind(boolean calm) throws Exception {
             CameraSelector way = all.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
             CameraInfo i = all.getCameraInfo(way);
@@ -251,6 +376,8 @@ final class Eye {
             Preview.Builder b = new Preview.Builder().setResolutionSelector(size(1440, 1080));
             // in a dim shop phones otherwise take slow pictures, which blur with every move of the hand
             if (i.getSupportedFrameRateRanges().contains(even)) b.setTargetFrameRate(even);
+            listen(b);
+            if (near == 0) near = fits(i); else fits(i);
             Preview p = b.build();
             read = new ImageAnalysis.Builder().setResolutionSelector(calm ? size(1600, 1200) : size(2560, 1920)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
             count = 0;
@@ -260,6 +387,7 @@ final class Eye {
             cam = all.bindToLifecycle(this, way, p, read);
             turned();
             zoom(false);
+            if (hasLamp && cam.getCameraInfo().hasFlashUnit()) lamp.setVisibility(VISIBLE);
             cam.getCameraInfo().getCameraState().observe(this, s -> {
                 CameraState.StateError e = s.getError();
                 if (e == null || over) return;
@@ -281,16 +409,54 @@ final class Eye {
             turned();
         }
 
+        private boolean asked, mine;      // asked = the light is no longer switched by itself in this opening, mine = it was
+        private boolean tilt;
+        private long darkSince, barsSince, litAt;
+        private volatile long shutter;
+
+        /** A person pressed the light button: this counts, also at the next opening. */
+        void press(boolean on) {
+            if (on == lit) return;
+            asked = true;
+            mine = false;
+            mem.edit().putInt("lamp", on ? 1 : 2).apply();
+            light(on);
+        }
+
+        /**
+         * With the light the pictures are shorter and sharper, also in a lit room. It goes on by itself, once: in the dark, when the phone takes long pictures,
+         * or when bars are there and no IMEI was read for a second. Too much glare: off again, and it stays off.
+         */
+        private void lamp(int m, double glare, boolean bars, boolean imei) {
+            long t = SystemClock.elapsedRealtime();
+            int kept = mem.getInt("lamp", 0);
+            if (!asked && kept != 0) { asked = true; if (kept == 1) light(true); return; }
+            if (imei || !bars) barsSince = 0; else if (barsSince == 0) barsSince = t;
+            if (mine && lit && glare > .12 && barsSince != 0 && t - litAt > 2000 && t - barsSince > 2000) { mine = false; light(false); return; }
+            // one bright spot hides a part of the label: another angle moves it away
+            tilt = lit && glare > .015 && barsSince != 0 && t - barsSince > 1500;
+            if (asked) return;
+            if (m >= 50 && shutter < 20000000) darkSince = 0; else if (darkSince == 0) darkSince = t;
+            if (darkSince != 0 && t - darkSince > 800 || barsSince != 0 && t - barsSince > 1000) { asked = mine = true; litAt = t; light(true); }
+        }
+
         void light(boolean on) {
             if (cam == null || !cam.getCameraInfo().hasFlashUnit()) return;
+            try {      // half the light where the phone can do it, and a darker picture with it: the bright spot on shiny labels stays small
+                CameraInfo c = cam.getCameraInfo();
+                if (c.isTorchStrengthSupported()) cam.getCameraControl().setTorchStrengthLevel(Math.max(1, c.getMaxTorchStrengthLevel() / 2));
+                androidx.camera.core.ExposureState e = c.getExposureState();
+                if (e.isExposureCompensationSupported()) cam.getCameraControl().setExposureCompensationIndex(on ? Math.max(e.getExposureCompensationRange().getLower(), (int) Math.round(-1 / e.getExposureCompensationStep().doubleValue())) : 0);
+            } catch (RuntimeException e) { android.util.Log.w("GoWelMart", "light: " + e); }
             ListenableFuture<Void> f = cam.getCameraControl().enableTorch(on);
-            f.addListener(() -> { if (!over) tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
+            f.addListener(() -> { if (over) return; lit = on; lamp.setTextColor(on ? 0xffffe14d : Color.WHITE); tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
         }
 
         private void zoom(boolean keep) {
+            if (near == 0) return;
             near = Math.max(1, Math.min(6, near));
             zoom.setText(String.format(Locale.ROOT, Math.abs(near - Math.round(near)) < .05f ? "%.0fx" : "%.1fx", near));
-            if (keep) mem.edit().putFloat("near", near).apply();
+            if (keep) mem.edit().putFloat("near2", near).apply();
             if (cam == null) return;
             androidx.camera.core.ZoomState z = cam.getCameraInfo().getZoomState().getValue();
             float most = z == null ? near : z.getMaxZoomRatio();
@@ -308,9 +474,7 @@ final class Eye {
             GestureDetector one = new GestureDetector(me, new GestureDetector.SimpleOnGestureListener() {
                 @Override
                 public boolean onSingleTapUp(@NonNull MotionEvent e) {
-                    if (cam == null) return true;
-                    top.aim(e.getX(), e.getY());
-                    cam.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(view.getMeteringPointFactory().createPoint(e.getX(), e.getY()), FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).setAutoCancelDuration(4, TimeUnit.SECONDS).build());
+                    focus(e.getX(), e.getY(), true);
                     return true;
                 }
             });
@@ -319,13 +483,14 @@ final class Eye {
 
         // ---- every picture, on its own thread ----
         private long last, cost;
-        private int count;
+        private int count, seq;
+        private long tiltAt = -9999, someAt;
         private final long[] took = new long[10];
 
         private void picture(ImageProxy p) {
             try (ImageProxy q = p) {
                 long t0 = SystemClock.elapsedRealtime();
-                if (over || vw == 0 || t0 - last < (text.busy ? Math.max(130, 4 * cost) : 55)) return;
+                if (over || vw == 0 || t0 - last < (text.busy && weak ? Math.max(130, 4 * cost) : t0 - someAt > 10000 ? 120 : 30)) return;
                 last = t0;
                 // only the part that is seen in the rectangle
                 int w = q.getWidth(), h = q.getHeight(), turn = q.getImageInfo().getRotationDegrees();
@@ -333,10 +498,15 @@ final class Eye {
                 float a = side ? vh : vw, b = side ? vw : vh, s = Math.max(a / w, b / h);
                 int cw = Math.min(w, Math.round(a / s)) & ~1, ch = Math.min(h, Math.round(b / s)) & ~1, cx = (w - cw) / 2 & ~1, cy = (h - ch) / 2 & ~1;
                 q.setCropRect(new Rect(cx, cy, cx + cw, cy + ch));
-                List<BarcodeReader.Result> l = reader.read(q);
+                // in turn: everything in every direction, the quick one, everything level, the quick one
+                if (someAt == 0 || hits > 0) someAt = t0;      // nothing with bars for ten seconds: fewer looks keep the phone cool
+                int step = seq++ % 4;
+                boolean all = step == 0 || step == 2 && t0 - tiltAt < 2000;
+                List<BarcodeReader.Result> l = (all ? reader : step == 2 ? flat : quick).read(q);
                 float pw = side ? ch : cw, ph = side ? cw : ch;
                 JSONArray c = new JSONArray();
                 List<float[]> lines = new ArrayList<>();
+                List<String> keys = new ArrayList<>();
                 for (BarcodeReader.Result r : l) {
                     String k = kind(r.getFormat().name()), x = r.getText();
                     if (k == null || x == null || x.isEmpty()) continue;
@@ -344,20 +514,35 @@ final class Eye {
                     Point tl = o.getTopLeft(), tr = o.getTopRight(), br = o.getBottomRight(), bl = o.getBottomLeft();
                     c.put(new JSONArray().put(x).put(k).put((tl.x + br.x) / 2f / pw).put((tl.y + br.y) / 2f / ph).put(Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)))));
                     angle = Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)));
+                    keys.add(x);
+                    if (Math.abs(angle) > 30 && Math.abs(angle) < 150) tiltAt = t0;
                     lines.add(new float[]{tl.x / pw, tl.y / ph, tr.x / pw, tr.y / ph, br.x / pw, br.y / ph, bl.x / pw, bl.y / ph});
                 }
+                long first = SystemClock.elapsedRealtime() - t0;
+                JSONObject i = how(q, cx, cy, cw, ch, turn);
+                for (int k = weak ? 1 : 2; k > 0; k--) again(quick, q, cx, cy, cw, ch, turn, c, lines, keys);
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
-                JSONObject i = how(q, cx, cy, cw, ch, side).put("ms", ms).put("w", Math.round(pw)).put("h", Math.round(ph));
+                i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
+                boolean code = c.length() > 0;
+                blur = (!code || vain > 3) && blurred(q, cx, cy, cw, ch, turn);
+                boolean soft = blur, missing = vain > 3;
+                int n = 0;
+                for (String k : keys) if (imei(k)) n++;
+                boolean sure = n > 0;
+                i.put("af", af).put("blur", soft);
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
-                if (count < took.length) took[count] = ms;
-                boolean slow = ++count == took.length && w > 1600 && mid() > 130;
+                if (all && count < took.length) took[count] = first;
+                if (all) count++;
+                boolean slow = all && count == took.length && w > 1600 && mid() > 260;
                 me.runOnUiThread(() -> {
                     if (over) return;
-                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, 1800); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
+                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, weak ? 1800 : 300); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
-                    top.show(lines);
+                    top.show(lines, keys, SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - t0));
+                    lamp(i.optInt("m", 255), i.optDouble("g"), i.optInt("st") > 1, sure);
+                    watch(soft, code && !missing, (float) i.optDouble("ax", .5), (float) i.optDouble("ay", .5), i.optInt("st") > 1);
                     // a phone that needs long for so many points reads smaller pictures from now on
-                    if (slow) { mem.edit().putBoolean("calm", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
+                    if (slow) { mem.edit().putBoolean("calm2", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
                 });
                 if (want || tries > 0) pick(q, cx, cy, cw, ch, turn);
                 wrong = 0;
@@ -369,12 +554,31 @@ final class Eye {
 
         // ---- printed text: the sharper of two pictures, on a thread of its own ----
         private float angle;
-        private int wrong, tries, pw, ph, pt;
+        private int wrong, tries, pw, ph, pt, texts, ox, oy, fw, fh;
+        private long asks, taken;
         private long best;
         private byte[] pic;
 
         private void pick(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
-            if (want) { want = false; tries = 2; best = -1; pic = null; }
+            if (want) { want = false; tries = 2; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
+            if (blur && ++waited < 10) return;      // a moment for the focus
+            int wx = cx, wy = cy, ww = cw, wh = ch;
+            boolean lies = turn % 180 != 0;
+            int uw = lies ? ch : cw, uh = lies ? cw : ch, ux = 0, uy = 0;
+            float[] z = area;
+            // big names have few edges and can lie outside of it
+            if (z != null && texts % 2 == 1 && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
+                int ex = Math.round(z[2] * uw), ey = Math.round(z[3] * uh);
+                ux = Math.round(z[0] * uw); uy = Math.round(z[1] * uh);
+                int sw = ex - ux & ~1, sh = ey - uy & ~1, kx, ky;
+                switch (Math.floorMod(turn, 360)) {
+                    case 90: kx = uy; ky = uw - ux - sw; break;
+                    case 180: kx = uw - ux - sw; ky = uh - uy - sh; break;
+                    case 270: kx = uh - uy - sh; ky = ux; break;
+                    default: kx = ux; ky = uy;
+                }
+                cx += Math.max(0, kx); cy += Math.max(0, ky); cw = lies ? sh : sw; ch = lies ? sw : sh;
+            }
             ImageProxy.PlaneProxy y = q.getPlanes()[0];
             ByteBuffer d = y.getBuffer();
             int row = y.getRowStride();
@@ -382,26 +586,108 @@ final class Eye {
             for (int r = ch / 8; r < ch * 7 / 8; r += 9) for (int x = cw / 8, k = (cy + r) * row + cx; x < cw * 7 / 8; x += 3) { int v = (d.get(k + x) & 255) - (d.get(k + x + 1) & 255); s += v * v; }
             if (s > best) {
                 best = s;
+                taken = SystemClock.elapsedRealtime();
+                ox = ux; oy = uy; fw = uw; fh = uh;
                 if (pic == null || pw != cw || ph != ch) { pic = new byte[cw * ch * 3 / 2]; Arrays.fill(pic, cw * ch, pic.length, (byte) 128); }
                 pw = cw;
                 ph = ch;
                 pt = turn;
                 for (int r = 0; r < ch; r++) { d.position((cy + r) * row + cx); d.get(pic, r * cw, cw); }
                 d.rewind();
+                // on a weak phone only every second time
+                if (!weak || texts % 2 == 0) shrink(d, row, wx, wy, ww, wh); else small = null;
             }
             if (--tries > 0) return;
             byte[] b = pic;
+            long t1 = SystemClock.elapsedRealtime(), t2 = asks, t3 = taken;
             pic = null;
             boolean side = pt % 180 != 0;
-            int w = side ? ph : pw, h = side ? pw : ph, lean = Math.floorMod(Math.round(angle / 90f) * 90, 360), a = pw, c = ph, e = pt;
+            int w = fw, h = fh, mx = ox, my = oy, lean = Math.floorMod(Math.round(angle / 90f) * 90, 360), a = pw, c = ph, e = pt;
             Read.Out out = (l, ms) -> me.runOnUiThread(() -> {
-                if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms))); } catch (JSONException ignored) { }
+                if (l != null && !turnedText) try { for (int k = 0; k < l.length(); k++) { JSONArray o = l.getJSONArray(k); o.put(2, o.getInt(2) + mx).put(3, o.getInt(3) + my); } } catch (JSONException ignored) { }
+                if (!over && l != null && !turnedText) top.print(l, w, h);
+                if (!over) try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", w).put("h", h).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
             });
-            // nothing in an upright box: once more, turned the way the barcodes lie
+            // letters that fill the picture are missed by the reader: they are read from a small copy of the whole picture
+            byte[] sb = small;
+            small = null;
+            int smw = sw, smh = sh, sme = pt;
+            java.util.concurrent.atomic.AtomicBoolean said = new java.util.concurrent.atomic.AtomicBoolean();
+            Read.Out once = (l, ms) -> { if (said.compareAndSet(false, true)) out.lines(l, ms); };
+            // no answer in time: the page may ask again
+            me.runOnUiThread(() -> postDelayed(() -> once.lines(null, weak ? 15000 : 2000), weak ? 15000 : 2000));
             print(b, a, c, e, (l, ms) -> {
-                if (over || lean == 0 || l == null || l.length() > 1) { out.lines(l, ms); return; }
-                print(b, a, c, (e + 360 - lean) % 360, (m, t) -> out.lines(m == null || m.length() == 0 ? l : m, ms + t));
+                if (over || sb == null) { turnBox(b, a, c, e, lean, l, ms, once); return; }
+                print(sb, smw, smh, sme, (m, t) -> {
+                    boolean big = l != null && m != null && join(l, m, w / (float) (sme % 180 != 0 ? smh : smw), h, mx, my);
+                    if (big) once.lines(l, ms + t); else turnBox(b, a, c, e, lean, l, ms + t, once);
+                });
             });
+        }
+
+        // nothing in an upright box: once more, turned the way the barcodes lie
+        private void turnBox(byte[] b, int a, int c, int e, int lean, JSONArray l, long ms, Read.Out out) {
+            if (over || lean == 0 || l == null || l.length() > 1) { out.lines(l, ms); return; }
+            print(b, a, c, (e + 360 - lean) % 360, (m, t) -> { turnedText = m != null && m.length() > 0; out.lines(turnedText ? m : l, ms + t); });
+        }
+
+        // the big lines of the small copy go into the answer, in place of pieces of the same line
+        private boolean join(JSONArray l, JSONArray m, float k, int h, int mx, int my) {
+            boolean any = false;
+            try {
+                for (int i = 0; i < m.length(); i++) {
+                    JSONArray q = m.getJSONArray(i);
+                    float x = q.getInt(2) * k - mx, y = q.getInt(3) * k - my, w = q.getInt(4) * k, f = q.getInt(5) * k;
+                    if (f < h / 12f) continue;
+                    boolean better = true;
+                    for (int j = l.length() - 1; j >= 0; j--) {
+                        JSONArray o = l.getJSONArray(j);
+                        float ix = Math.min(x + w, o.getInt(2) + o.getInt(4)) - Math.max(x, o.getInt(2)), iy = Math.min(y + f, o.getInt(3) + o.getInt(5)) - Math.max(y, o.getInt(3));
+                        if (ix <= 0 || iy <= 0 || ix * iy < .5f * Math.min(w * f, o.getInt(4) * (float) o.getInt(5))) continue;
+                        if (o.getInt(5) < f / 2) continue;      // small print beside the big letters
+                        if (o.getString(0).length() >= q.getString(0).length()) { better = false; break; }
+                        l.remove(j);
+                    }
+                    if (!better) continue;
+                    l.put(new JSONArray().put(q.getString(0)).put(q.getInt(1)).put(Math.round(x)).put(Math.round(y)).put(Math.round(w)).put(Math.round(f)));
+                    any = true;
+                }
+            } catch (JSONException ignored) { }
+            return any;
+        }
+
+        private byte[] small;
+        private int sw, sh;
+
+        /** The whole seen part at about 560 points, every point the middle of a small square, in the camera's own direction. */
+        private void shrink(ByteBuffer d, int row, int cx, int cy, int cw, int ch) {
+            int k = Math.max(1, Math.round(Math.max(cw, ch) / 560f)), w = cw / k & ~1, h = ch / k & ~1, f = Math.max(1, k / 2);
+            sw = w;
+            sh = h;
+            small = new byte[w * h * 3 / 2];
+            Arrays.fill(small, w * h, small.length, (byte) 128);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int o = (cy + y * k) * row + cx + x * k;
+                small[y * w + x] = (byte) (((d.get(o) & 255) + (d.get(o + f) & 255) + (d.get(o + f * row) & 255) + (d.get(o + f * row + f) & 255)) / 4);
+            }
+        }
+
+        private boolean blur;
+        private int waited;
+        private volatile boolean turnedText;      // its places belong to a turned picture
+
+        /** Edges that are spread over many points: fine steps are small beside coarse ones, whatever the contrast is. An empty or plain picture is not called blurred. */
+        private boolean blurred(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
+            ImageProxy.PlaneProxy y = q.getPlanes()[0];
+            ByteBuffer d = y.getBuffer();
+            int[] to = ways(y.getRowStride(), cx, cy, cw, ch, turn);
+            int w = turn % 180 != 0 ? ch : cw, h = turn % 180 != 0 ? cw : ch, n = 0;
+            long fine = 0, wide = 0;
+            for (int r = h / 6; r < h * 5 / 6; r += 12) for (int x = w / 6; x < w * 5 / 6 - 16; x += 5) {
+                int k = to[0] + x * to[1] + r * to[2], v = d.get(k) & 255, a = v - (d.get(k + 2 * to[1]) & 255), b = v - (d.get(k + 16 * to[1]) & 255);
+                if (b > 30 || b < -30) { n++; wide += b * b; fine += a * a; }
+            }
+            return n > 400 && fine < wide * .035;
         }
 
         private void ready() { line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }
@@ -433,37 +719,179 @@ final class Eye {
         }
     }
 
+    private final int[] hx = new int[40], hy = new int[40];      // where how() saw bars
+    private int hits, vain;
+    private final java.util.Random any = new java.util.Random();
+    private static final int[][] WAYS = {{1, 10}, {3, 6}, {3, 10}, {9, 6}, {1, 3}, {3, 3}};      // rows, twice the sharpening
+    private float[] wv, ws, wsum, wo;
+    private int[] wp;
+    private float[] area;      // the part of the picture with print and bars, x0 y0 x1 y1 from 0 to 1
+
+    /** Where the point x, y of the upright picture lies in the camera's own one: at[0] + x * at[1] + y * at[2]. */
+    private static int[] ways(int row, int cx, int cy, int cw, int ch, int turn) {
+        switch (Math.floorMod(turn, 360)) {
+            case 90: return new int[]{(cy + ch - 1) * row + cx, -row, 1};
+            case 180: return new int[]{(cy + ch - 1) * row + cx + cw - 1, -1, -row};
+            case 270: return new int[]{cy * row + cx + cw - 1, row, -1};
+            default: return new int[]{cy * row + cx, 1, row};
+        }
+    }
+
+    private static boolean luhn(String s) {
+        int n = 0;
+        for (int i = 0; i < 15; i++) { int v = s.charAt(i) - '0'; if (v < 0 || v > 9) return false; if (i % 2 == 1) v = v * 2 > 9 ? v * 2 - 9 : v * 2; n += v; }
+        return n % 10 == 0;
+    }
+
+    private static boolean imei(String s) { return s.length() >= 15 && luhn(s); }
+
+    /**
+     * The IMEI has the finest bars of a label, so a slightly soft picture shows everything but the IMEI. While it is missing, one place with bars that were not read
+     * is looked at again: twice as wide, the rows a little smoothed, the edges sharpened, the contrast stretched. Only a right IMEI is taken from it.
+     */
+    private void again(BarcodeReader reader, ImageProxy q, int cx, int cy, int cw, int ch, int turn, JSONArray c, List<float[]> lines, List<String> keys) throws JSONException {
+        int have = 0;
+        for (int i = 0; i < c.length(); i++) if (imei(c.getJSONArray(i).getString(0))) have++;
+        if (have > 1) { vain = 0; return; }
+        boolean side = turn % 180 != 0;
+        int w = side ? ch : cw, h = side ? cw : ch, free = 0;
+        int[] left = new int[hits];
+        for (int i = 0; i < hits; i++) {
+            float x = hx[i] / (float) w, y = hy[i] / (float) h;
+            boolean known = false;
+            for (float[] l : lines) known |= x > Math.min(l[0], l[6]) - .02f && x < Math.max(l[2], l[4]) + .02f && y > Math.min(l[1], l[3]) - .02f && y < Math.max(l[5], l[7]) + .02f;
+            if (!known) left[free++] = i;
+        }
+        if (free == 0 || vain > 14 && vain++ % 3 != 0) return;
+        // worn or soft bars show in one way of looking and not in the other: rows taken together, and how much the edges are sharpened
+        int[] way = WAYS[vain % WAYS.length];
+        int round = way[0] / 2, at = hy[left[any.nextInt(free)]], y0 = Math.max(2, at - 64), y1 = Math.min(h - 2, at + 64), rows = y1 - y0, W = w * 2;
+        vain++;
+        if (rows < 20) return;
+        ImageProxy.PlaneProxy p = q.getPlanes()[0];
+        ByteBuffer d = p.getBuffer();
+        int[] to = ways(p.getRowStride(), cx, cy, cw, ch, turn);
+        if (wv == null || wv.length != w) { wv = new float[w]; ws = new float[W]; wsum = new float[W + 1]; wo = new float[W * 128]; wp = new int[W * 128]; }
+        float[] v = wv, s = ws, sum = wsum, o = wo;
+        if (W < 320) return;
+        for (int r = 0; r < rows; r++) {
+            for (int x = 0; x < w; x++) {
+                int a = 0;
+                for (int k = -round; k <= round; k++) { int y = Math.max(0, Math.min(h - 1, y0 + r + k)); a += d.get(to[0] + x * to[1] + y * to[2]) & 255; }
+                v[x] = a / (float) way[0];
+            }
+            for (int x = 0; x < w; x++) { s[2 * x] = v[x]; s[2 * x + 1] = x > 0 && x < w - 2 ? (9 * (v[x] + v[x + 1]) - v[x - 1] - v[x + 2]) / 16 : v[x]; }
+            for (int x = 0; x < W; x++) sum[x + 1] = sum[x] + s[x];
+            for (int x = 0; x < W; x++) {
+                int a = Math.max(0, x - 6), b = Math.min(W, x + 7);
+                o[r * W + x] = s[x] + way[1] / 2f * (s[x] - (sum[b] - sum[a]) / (b - a));
+            }
+        }
+        // the contrast is stretched piece by piece: a stain or a shadow lies only on a part of the bars
+        int B = 80, m = W / B;
+        float[] lo = new float[m], hi = new float[m];
+        int[] px = wp;
+        for (int r = 0; r < rows; r++) {
+            int q0 = r * W;
+            for (int k = 0; k < m; k++) {
+                float a = 9999, z = -9999;
+                for (int x = Math.max(0, (k - 1) * B), e = Math.min(W, (k + 2) * B); x < e; x++) { float f = o[q0 + x]; if (f < a) a = f; if (f > z) z = f; }
+                lo[k] = a;
+                hi[k] = z;
+            }
+            for (int x = 0; x < W; x++) {
+                float f = Math.max(0, Math.min(m - 1, (x - B / 2f) / B));
+                int k = Math.min(m - 2, (int) f);
+                f -= k;
+                float a = lo[k] + f * (lo[k + 1] - lo[k]), z = hi[k] + f * (hi[k + 1] - hi[k]);
+                int g = Math.max(0, Math.min(255, Math.round((o[q0 + x] - a) * 255 / Math.max(12, z - a))));
+                px[q0 + x] = 0xff000000 | g * 0x10101;
+            }
+        }
+        Bitmap b = Bitmap.createBitmap(px, 0, W, W, rows, Bitmap.Config.ARGB_8888);
+        for (BarcodeReader.Result x : reader.read(b, new Rect(0, 0, W, rows), 0)) {
+            String k = kind(x.getFormat().name()), n = x.getText();
+            if (!"Code128".equals(k) || n == null || !imei(n) || keys.contains(n)) continue;
+            BarcodeReader.Position g = x.getPosition();
+            Point tl = g.getTopLeft(), tr = g.getTopRight(), br = g.getBottomRight(), bl = g.getBottomLeft();
+            float fw = W, fh = h;
+            c.put(new JSONArray().put(n).put(k).put((tl.x + br.x) / 2f / fw).put((y0 + (tl.y + br.y) / 2f) / fh).put(Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, (tr.x - tl.x) / 2f)))));
+            lines.add(new float[]{tl.x / fw, (y0 + tl.y) / fh, tr.x / fw, (y0 + tr.y) / fh, br.x / fw, (y0 + br.y) / fh, bl.x / fw, (y0 + bl.y) / fh});
+            keys.add(n);
+            vain = 0;
+        }
+        b.recycle();
+    }
+
     /** How the picture is, for the page's advice, counted like lib/scan/reader.js: m = brightness, g = share of pure white, st = rows that look like a barcode. */
-    private static JSONObject how(ImageProxy q, int cx, int cy, int cw, int ch, boolean side) throws JSONException {
+    private JSONObject how(ImageProxy q, int cx, int cy, int cw, int ch, int turn) throws JSONException {
+        boolean side = turn % 180 != 0;
         ImageProxy.PlaneProxy y = q.getPlanes()[0];
         ByteBuffer d = y.getBuffer();
-        int row = y.getRowStride(), w = side ? ch : cw, h = side ? cw : ch, n = 0, st = 0;
+        int[] to = ways(y.getRowStride(), cx, cy, cw, ch, turn);
+        int w = side ? ch : cw, h = side ? cw : ch, n = 0, st = 0;
         long sum = 0, white = 0;
+        int dy = Math.max(14, Math.round(h / 90f));
+        hits = 0;
+        int[] T = new int[w / 2 + 1], cell = new int[49];
+        float bx = 0, by = 0;
         for (int r = Math.round(h * .12f); r < h * .88f; r += Math.max(6, Math.round(h / 60f))) {
             int p = -1, up = 0, turns = 0;
             for (int x = Math.round(w * .05f); x < w * .95f; x += 2) {
-                int v = d.get(side ? (cy + x) * row + cx + r : (cy + r) * row + cx + x) & 255;
+                int v = d.get(to[0] + x * to[1] + r * to[2]) & 255;
                 n++;
                 sum += v;
                 if (v > 250) white++;
                 if (p >= 0) {
                     int k = v - p > 28 ? 1 : p - v > 28 ? -1 : 0;
-                    if (k != 0 && k != up) { up = k; turns++; }
+                    if (k != 0 && k != up) { up = k; T[turns++] = x; cell[r * 7 / h * 7 + x * 7 / w]++; }
                 }
                 p = v;
             }
-            if (turns > 36) st++;
+            for (int z = 0; z + 14 < turns; z += 5) if (T[z + 14] - T[z] < 180 && bars(d, to, w, h, r, dy, T[z]) && bars(d, to, w, h, r + dy, dy, T[z])) { st++; bx += T[z] + 90; by += r; if (hits < hx.length) { hx[hits] = T[z] + 90; hy[hits++] = r + dy; } break; }
         }
         n = Math.max(1, n);
-        return new JSONObject().put("m", sum / n).put("g", Math.round(1000d * white / n) / 1000d).put("st", st);
+        // what the focus goes to: bars, also when they can't be read yet, else the densest print, else the middle
+        double[] at = {.5, .5};
+        if (st > 1) { at[0] = bx / st / w; at[1] = by / st / h; }
+        else {
+            int m = 24;
+            for (int k = 0; k < 49; k++) if (cell[k] > m) { m = cell[k]; at[0] = (k % 7 + .5) / 7; at[1] = (k / 7 + .5) / 7; }
+        }
+        int top = 24;
+        for (int k : cell) top = Math.max(top, k);
+        int x0 = 7, y0 = 7, x1 = -1, y1 = -1;
+        for (int k = 0; k < 49; k++) if (cell[k] * 6 > top) { x0 = Math.min(x0, k % 7); x1 = Math.max(x1, k % 7); y0 = Math.min(y0, k / 7); y1 = Math.max(y1, k / 7); }
+        area = x1 < 0 ? null : new float[]{Math.max(0, (x0 - .6f) / 7), Math.max(0, (y0 - .6f) / 7), Math.min(1, (x1 + 1.6f) / 7), Math.min(1, (y1 + 1.6f) / 7)};
+        return new JSONObject().put("m", sum / n).put("g", Math.round(1000d * white / n) / 1000d).put("st", st).put("ax", at[0]).put("ay", at[1]);
+    }
+
+    /** A barcode looks the same a little further down (moved a bit sideways when it is tilted), print does not. Same as bars() of lib/scan/reader.js. */
+    private static boolean bars(ByteBuffer d, int[] to, int w, int h, int y, int dy, int x0) {
+        final int n = 90;
+        if (y + dy >= h || x0 + n * 2 > w) return false;
+        for (int s = -14; s <= 14; s += 2) {
+            if (x0 + s < 0 || x0 + s + n * 2 >= w) continue;
+            double a = 0, b = 0, ab = 0, aa = 0, bb = 0;
+            for (int i = 0; i < n; i++) {
+                int u = x0 + i * 2, v = d.get(to[0] + u * to[1] + y * to[2]) & 255;
+                u += s;
+                int q = d.get(to[0] + u * to[1] + (y + dy) * to[2]) & 255;
+                a += v; b += q; ab += v * q; aa += v * v; bb += q * q;
+            }
+            ab -= a * b / n; aa -= a * a / n; bb -= b * b / n;
+            if (aa > n * 900 && bb > n * 900 && ab / Math.sqrt(aa * bb) > .72) return true;
+        }
+        return false;
     }
 
     // ---- what is drawn on the picture: the codes that were read, where it was tapped, and the page's colour ----
     private static final class Top extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
-        private List<float[]> codes = new ArrayList<>();
-        private long codesAt, aimAt = -9999, markEnd;
+        private long aimAt = -9999, markEnd;
+        private int ring = Color.WHITE;
+        private String words;
         private float ax, ay;
         private int colour;
 
@@ -474,13 +902,50 @@ final class Eye {
             p.setStrokeJoin(Paint.Join.ROUND);
         }
 
-        void show(List<float[]> l) {
+        private final HashMap<String, Object[]> was = new java.util.HashMap<>();
+
+        /** at = when the picture came. The reading takes a moment, so every frame is moved on the way its code was going. */
+        void show(List<float[]> l, List<String> k, long at) {
             long t = SystemClock.uptimeMillis();
-            if (!l.isEmpty()) { codes = l; codesAt = t; postInvalidateDelayed(260); } else if (codes.isEmpty() || t - codesAt < 250) return; else codes = l;
-            invalidate();
+            if (l.isEmpty()) return;      // onDraw lets the old ones go
+            HashMap<String, Object[]> keep = new HashMap<>();
+            for (int i = 0; i < l.size(); i++) keep.put(k.get(i), new Object[]{l.get(i), at});
+            for (String s : keep.keySet()) {
+                Object[] n = keep.get(s), o = was.get(s);
+                float[] q = (float[]) n[0];
+                float[] b = {q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], 0, 0};
+                if (o != null) {
+                    float[] f = (float[]) o[0];
+                    float ms = at - (long) o[1];
+                    if (ms > 0 && ms < 400) { b[8] = (q[0] + q[4] - f[0] - f[4]) / 2 / ms; b[9] = (q[1] + q[5] - f[1] - f[5]) / 2 / ms; }
+                }
+                was.put(s, new Object[]{b, at});
+            }
+            postInvalidateOnAnimation();
         }
 
-        void aim(float x, float y) { ax = x; ay = y; aimAt = SystemClock.uptimeMillis(); invalidate(); postInvalidateDelayed(900); }
+        private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("\\d\\s*(GB|TB)\\b|\\d/(64|128|256|512)\\b|\\b(SAMSUNG|GALAXY|REDMI|POCO|XIAOMI|REALME|VIVO|OPPO|IQOO|MOTOROLA|MOTO|NOTHING|ONEPLUS|INFINIX|TECNO|LAVA|NOKIA|ITEL|HONOR|IPHONE|AI\\+|TESTPHONE"
+                + "|BLACK|WHITE|BLUE|GREEN|GR[AE]Y|SILVER|GOLD|GOLDEN|PURPLE|RED|PINK|VIOLET|LAVENDER|TITANIUM|BRONZE|ORANGE|YELLOW|CYAN|MINT|BROWN|MAROON|COPPER|BEIGE)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+        private final List<float[]> words2 = new ArrayList<>();
+        private long printAt = -9999;
+
+        void print(JSONArray l, int w, int h) {
+            words2.clear();
+            for (int i = 0; i < l.length(); i++) {
+                JSONArray a = l.optJSONArray(i);
+                if (a == null || a.optString(0).length() > 40 || !LABEL.matcher(a.optString(0)).find()) continue;
+                words2.add(new float[]{(float) a.optDouble(2) / w, (float) a.optDouble(3) / h, (float) (a.optDouble(2) + a.optDouble(4)) / w, (float) (a.optDouble(3) + a.optDouble(5)) / h});
+            }
+            printAt = SystemClock.uptimeMillis();
+            invalidate();
+            postInvalidateDelayed(920);
+        }
+
+        void aim(float x, float y) { ax = x; ay = y; ring = Color.WHITE; aimAt = SystemClock.uptimeMillis(); invalidate(); postInvalidateDelayed(2520); }
+
+        void aimed(boolean good) { ring = good ? 0xff4ade80 : 0xffffb020; aimAt = Math.max(aimAt, SystemClock.uptimeMillis() - 1000); invalidate(); postInvalidateDelayed(2520); }
+
+        void say(String s) { if (java.util.Objects.equals(s, words)) return; words = s; setContentDescription(s); invalidate(); }
 
         void mark(int c, int ms) { colour = c; markEnd = SystemClock.uptimeMillis() + ms; invalidate(); postInvalidateDelayed(ms + 20); }
 
@@ -488,18 +953,40 @@ final class Eye {
         protected void onDraw(@NonNull Canvas c) {
             long t = SystemClock.uptimeMillis();
             float w = getWidth(), h = getHeight();
-            if (t - codesAt < 250) {
+            if (!was.isEmpty()) {
                 p.setColor(0xffffe14d);
                 p.setStrokeWidth(3 * d);
-                for (float[] q : codes) {
+                for (java.util.Iterator<Object[]> i = was.values().iterator(); i.hasNext(); ) {
+                    Object[] n = i.next();
+                    long old = t - (long) n[1];
+                    if (old > 450) { i.remove(); continue; }
+                    float[] q = (float[]) n[0];
+                    float mx = q[8] * Math.min(300, old), my = q[9] * Math.min(300, old);
                     Path o = new Path();
-                    o.moveTo(q[0] * w, q[1] * h);
-                    for (int i = 2; i < 8; i += 2) o.lineTo(q[i] * w, q[i + 1] * h);
+                    o.moveTo((q[0] + mx) * w, (q[1] + my) * h);
+                    for (int j = 2; j < 8; j += 2) o.lineTo((q[j] + mx) * w, (q[j + 1] + my) * h);
                     o.close();
                     c.drawPath(o, p);
                 }
+                postInvalidateOnAnimation();
             }
-            if (t - aimAt < 850) { p.setColor(Color.WHITE); p.setStrokeWidth(2 * d); c.drawCircle(ax, ay, 28 * d, p); }
+            if (t - printAt < 900) {
+                p.setColor(0xff4ade80);
+                p.setStrokeWidth(3 * d);
+                for (float[] q : words2) c.drawRoundRect(q[0] * w - 3 * d, q[1] * h - 3 * d, q[2] * w + 3 * d, q[3] * h + 3 * d, 4 * d, 4 * d, p);
+            }
+            if (t - aimAt < 2500) { p.setColor(ring); p.setStrokeWidth(3 * d); c.drawCircle(ax, ay, 28 * d, p); }
+            if (words != null) {
+                p.setStyle(Paint.Style.FILL);
+                p.setTextSize(17 * d);
+                p.setTextAlign(Paint.Align.CENTER);
+                float half = p.measureText(words) / 2 + 12 * d;
+                p.setColor(0xd0000000);
+                c.drawRoundRect(w / 2 - half, 10 * d, w / 2 + half, 46 * d, 10 * d, 10 * d, p);
+                p.setColor(0xffffe14d);
+                c.drawText(words, w / 2, 34 * d, p);
+                p.setStyle(Paint.Style.STROKE);
+            }
             if (t < markEnd) { p.setColor(colour); p.setStrokeWidth(20 * d); c.drawRect(0, 0, w, h, p); }
         }
     }
