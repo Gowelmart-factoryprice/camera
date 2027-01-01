@@ -120,6 +120,27 @@ async function team() {
     sh(`pm revoke ${PK} android.permission.CAMERA`); await start(); await again(); await arm(); await js(`GWScanCamApp.open(1,${box}),1`); await nap(3); await press(/^Don.t allow$/i, 4); ok('refused is told', await until(`/denied/.test(window.EY.s.join())`, 10), await st());
     return;
   }
+  if (part.includes('save')) {      // battery saver: looks and processor time, new box, pause, heat
+    const hang = f => adb('emu', 'virtualscene-image', 'wall', new URL('./' + f, import.meta.url).pathname), box = `12,90,innerWidth-24,330`, st = () => js(`window.EY.s.join(' | ')`), busy = () => ((sh('dumpsys media.camera').match(/Active Camera Clients:([\s\S]*?)\]/) || [])[1] || '').includes(PK);
+    const arm = () => js(`window.EY={s:[],n:0,c:{},p:0};window.GWCodesOn=function(id,c,i){var e=window.EY;if(i.pause||i.hid){e.p++;return}e.n++;e.i=i;c.forEach(function(x){if(!e.c[x[0]])e.c[x[0]]=Date.now()})};window.GWCamState=function(id,s,m){window.EY.s.push(id+' '+s)},1`);
+    const cpu = () => { const p = sh(`pidof ${PK}`).trim().split(' ')[0], a = sh(`cat /proc/${p}/stat`).replace(/^.*\) /, '').split(' '); return (+a[11] + +a[12]) / 100; };
+    const load = async (name, s = 10) => { await js('window.EY.n=0,1'); const a = Date.now(), c = cpu(); await nap(s); const t = (Date.now() - a) / 1000, r = { looks: Math.round(await js('window.EY.n') / t * 60), cpu: Math.round((cpu() - c) / t * 100) }; console.log('LOAD', name, 'looks a minute', r.looks, 'processor %', r.cpu); return r; };
+    hang('label.png'); await arm(); await js(`GWScanCamApp.open(1,${box}),1`); await nap(6); await press(/^(While using the app|Only this time)$/i, 4); ok('open', await until(`/1 up/.test(window.EY.s.join())`, 25)); ok('reads', await until('Object.keys(window.EY.c).length>3', 30)); await nap(12);
+    ok('on by itself', await js('window.EY.i.saver') === true); const R = {};
+    for (const on of [false, true]) { const k = on ? 'on' : 'off'; await js(`GWScanCamApp.saver(${on}),1`); hang('label.png'); await nap(7); R[k] = await load('saver ' + k + ', box read'); hang('blank.png'); await nap(7); R[k + '0'] = await load('saver ' + k + ', nothing there');
+      const T = []; for (let i = 0; i < 4; i++) { hang('blank.png'); await nap(5); await js('window.EY.c={},1'); const a = +(await js('Date.now()')); hang('label.png'); await until(`window.EY.c['490154203237518']`, 20); T.push(await js(`(window.EY.c['490154203237518']||0)-${a}`)); } console.log('LOAD saver', k, 'a box comes, ms until its first IMEI', T.join(' ')); R[k + 'T'] = T; ok('a new box is read, saver ' + k, T.every(x => x > 0), T.join()); }
+    ok('fewer looks at a read box', R.on.looks < R.off.looks * .7, JSON.stringify(R)); ok('less work', R.on.cpu < R.off.cpu, JSON.stringify(R));
+    await js(`GWScanCamApp.place(1,0,0,0,0),1`); await nap(2); const h = await load('scrolled away', 6); ok('no looks while it is scrolled away', h.looks === 0); ok('the page hears from it', await js('window.EY.p') > 3); await js(`GWScanCamApp.place(1,${box}),1`);
+    console.log(sh('cmd thermalservice override-status 3').trim()); await nap(3); const w = await load('phone hot', 8); ok('hot is told and slower', await js('window.EY.i.hot') === 3 && w.looks < 300, await js('JSON.stringify(window.EY.i)')); sh('cmd thermalservice reset'); await nap(2); ok('cool again', await js('window.EY.i.hot') === 0);
+    await js('window.EY.c={},1'); ok('reads after the heat', await until('Object.keys(window.EY.c).length>3', 25));
+    hang('blank.png'); ok('pauses after a minute without a box', await until(`/1 pause/.test(window.EY.s.join())`, 80), await st()); await nap(3); ok('paused: camera free', !busy()); shot('96-paused'); await load('paused', 6);
+    hang('label.png'); await js('window.EY.c={},1'); ok('the pause can be tapped away', await press(/Tap to go on/, 5)); ok('goes on', await until(`/1 go/.test(window.EY.s.join())&&Object.keys(window.EY.c).length>3`, 30), await st()); shot('96-goes-on');
+    hang('blank.png'); await nap(1); await js(`GWScanCamApp.saver(false),1`); await nap(70); ok('no pause with the saver off', !/pause.*pause/.test(await st()), await st());
+    await js('GWScanCamApp.close(1),1'); await nap(3); await load('closed', 6); ok('closed: camera free', !busy());
+    await js(`GWScanCamApp.open(2,${box}),1`); await nap(6); ok('the choice is remembered', await js('window.EY.i.saver') === false);
+    sh('input keyevent HOME'); await nap(4); const b0 = cpu(); await nap(6); console.log('LOAD in the background, processor %', Math.round((cpu() - b0) / 6 * 100)); ok('in the background: camera free', !busy());
+    return;
+  }
   if (part.includes('tiny')) {      // print as small as Moto's storage line
     const hang = f => adb('emu', 'virtualscene-image', 'wall', new URL('./' + f, import.meta.url).pathname); hang('tiny1.png');
     await js(`window.EY={s:[],c:{},x:0};window.GWCodesOn=function(id,c,i){c.forEach(function(x){window.EY.c[x[0]]=x})};window.GWTextOn=function(id,l,i){window.EY.x=1;window.EY.l=l;window.EY.xi=i};window.GWCamState=function(id,s,m){window.EY.s.push(id+' '+s)},1`);
