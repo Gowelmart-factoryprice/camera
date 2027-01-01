@@ -20,13 +20,14 @@ One small shell, four apps, for phones where Chrome does not install the pages. 
 
 ## Scan QC with the phone's own camera (Purchase, Warehouse)
 `src/eye`: `Eye.java` shows the camera (CameraX) on top of the page, in the rectangle that the page gives, and reads barcodes with ZXing-C++, the same reader as the page's own. `Read.java` reads print (ML Kit, model inside the app) when the page asks. Nothing is saved or sent, and ML Kit's usage reports are taken out in the manifest. The app only reads; the page decides, makes the sounds and wants every code twice.
-- The page's side: `window.GWScanCamApp` (v, open, place, read, light, mark, close) in `bridge.js`; the answers go to `GWCodesOn`, `GWTextOn`, `GWCamState`. The page's description is in the site's `lib/scan/README.txt`.
+- The page's side: `window.GWScanCamApp` (v, open, place, read, light, saver, mark, close) in `bridge.js`; the answers go to `GWCodesOn`, `GWTextOn`, `GWCamState`. The page's description is in the site's `lib/scan/README.txt`.
 - If the camera does not start, the page is told `busy` and uses the web camera. An app that ended twice while opening the camera (`eyeBad<version>`) does not try again until the next version; the same for print (`...t`).
 - A phone that needs more than 260 ms for a full search reads smaller pictures from then on (`calm2`).
 - The IMEI has the finest bars, so it comes first: every second picture is searched only for level Code 128, and while the IMEI is missing, one place with unread bars is looked at again, sharpened (`again`). Only a 15-digit number with the right check digit is taken from that.
 - Focus: continuous, a tap, and by itself on the bars or the densest print when the picture stays blurred. Too near for the lens = "Move back a little". The first zoom is chosen from the lens's nearest distance (`fits`). In the dark the light goes on once by itself.
 - Print: the part with the label and, for letters that fill the picture, a small copy of the whole picture. Every request gets one answer, at the latest after 2 s (15 s on 4 cores or fewer).
 - `looks` = 1: open and place take `{ r, light, shape }`: round corners and the app's own round buttons.
+- Battery saver (`saver(on)`, or `saver` in `open` / `place`; on unless switched off, kept on the phone): every camera picture is compared cheaply with the last one; it is read only when something changed, bars are unread or print is wanted, else about 5 times a second. After 60 s without a box, or 2 minutes without anything new, the camera pauses (states `pause`, `go`; meanwhile an empty `GWCodesOn` with `i.pause` every second). Always, also with the saver off: no reading while the picture is scrolled away (`i.hid`), slower when Android says that the phone is hot (`i.hot` 2 or 3). `i.fresh` = the picture became another one. Test: `-save`.
 - The other two apps have the empty `src/noeye` and stay small.
 - Tests: `-eye` (test/label.png, logo.png), `-office` (a made-up purchase of 20 phones with the live page, test/office). Virtual phones show no focus, no sharpness and no real speed.
 

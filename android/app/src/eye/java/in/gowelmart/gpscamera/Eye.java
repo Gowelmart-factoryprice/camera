@@ -208,6 +208,7 @@ final class Eye {
         private TextView rest;
         private volatile int hot;                              // what Android says about the heat: 0 fine, 2 warm, 3 hot
         private volatile long seenAt, newAt;                   // last time bars, a code or print was there; last time something new was
+        private long turnedAt;
         private long freshAt;                                  // last time the picture became another one
         private boolean fresh;
         private float[] refX, refY;
@@ -293,7 +294,7 @@ final class Eye {
 
         /** Another picture than the one that was there? The same label in an unsteady hand stays below 16 to 19, another one is above 29. */
         private boolean other(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
-            float[][] p = sides(q, cx, cy, cw, ch, turn);
+            float[][] p = sides(q, cx, cy, cw, ch, turn, 4);
             if (refX != null && off(refX, p[0]) + off(refY, p[1]) < 18) return false;
             refX = p[0];
             refY = p[1];
@@ -616,6 +617,7 @@ final class Eye {
 
         // ---- every picture, on its own thread ----
         private long last, cost, glance;
+        private boolean rests;
         private int count, seq;
         private long tiltAt = -9999, someAt;
         private final long[] took = new long[10];
@@ -623,7 +625,7 @@ final class Eye {
         private void picture(ImageProxy p) {
             try (ImageProxy q = p) {
                 long t0 = SystemClock.elapsedRealtime();
-                if (over || vw == 0 || hid && up || t0 - glance < 30) return;
+                if (over || vw == 0 || hid && up || t0 - glance < (rests ? 60 : 20)) return;      // at rest every second picture is enough
                 glance = t0;
                 // only the part that is seen in the rectangle
                 int w = q.getWidth(), h = q.getHeight(), turn = q.getImageInfo().getRotationDegrees();
@@ -633,8 +635,11 @@ final class Eye {
                 q.setCropRect(new Rect(cx, cy, cx + cw, cy + ch));
                 if (someAt == 0) someAt = freshAt = t0;
                 // every picture is compared with the last one: this costs next to nothing, reading it does
-                if (other(q, cx, cy, cw, ch, turn)) { freshAt = t0; fresh = true; }
-                if (t0 - last < gap(t0)) {
+                if (other(q, cx, cy, cw, ch, turn)) { freshAt = t0; fresh = true; turnedAt = t0; }
+                else if (turnedAt > 0 && t0 - turnedAt > 500) { turnedAt = 0; freshAt = t0; fresh = true; }      // and once more when it has come to rest: only now print can be read
+                long wait = gap(t0);
+                rests = wait > 60;
+                if (t0 - last < wait) {
                     if (hot > 1 || text.busy && weak || hits > 0 || !known.isEmpty() || t0 - last < 60 || how(q, cx, cy, cw, ch, turn).optInt("st") < 1) return;
                     freshAt = t0;      // bars have just come into view
                 }
@@ -806,7 +811,7 @@ final class Eye {
 
         /** The picture's movement from one to the next, from its brightness by columns and by rows: frames around print that was read half a second ago go along with it. */
         private void moved(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
-            float[][] p = sides(q, cx, cy, cw, ch, turn);
+            float[][] p = sides(q, cx, cy, cw, ch, turn, 1);
             if (wasX != null) { goX += slide(wasX, p[0]) / N; goY += slide(wasY, p[1]) / N; }
             wasX = p[0];
             wasY = p[1];
@@ -814,13 +819,14 @@ final class Eye {
 
         private static final int N = 160;
 
-        private float[][] sides(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
+        private float[][] sides(ImageProxy q, int cx, int cy, int cw, int ch, int turn, int step) {
             ByteBuffer d = q.getPlanes()[0].getBuffer();
             int[] to = ways(q.getPlanes()[0].getRowStride(), cx, cy, cw, ch, turn);
             boolean side = turn % 180 != 0;
             int w = side ? ch : cw, h = side ? cw : ch;
             float[] a = new float[N], b = new float[N];
-            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { int v = d.get(to[0] + x * w / N * to[1] + y * h / N * to[2]) & 255; a[x] += v; b[y] += v; }
+            for (int y = step / 2; y < N; y += step) for (int x = 0, k = to[0] + y * h / N * to[2]; x < N; x++) a[x] += step * (d.get(k + x * w / N * to[1]) & 255);
+            for (int y = 0; y < N; y++) for (int x = step / 2, k = to[0] + y * h / N * to[2]; x < N; x += step) b[y] += step * (d.get(k + x * w / N * to[1]) & 255);
             return new float[][]{a, b};
         }
 
@@ -1438,19 +1444,21 @@ final class Eye {
             if (!was.isEmpty()) {
                 p.setColor(0xffffe14d);
                 p.setStrokeWidth(3 * d);
+                boolean goes = false;
                 for (java.util.Iterator<Object[]> i = was.values().iterator(); i.hasNext(); ) {
                     Object[] n = i.next();
                     long old = t - (long) n[1];
                     if (old > 450) { i.remove(); continue; }
                     float[] q = (float[]) n[0];
                     float mx = q[8] * Math.min(300, old), my = q[9] * Math.min(300, old);
+                    goes |= Math.abs(q[8]) * w > .02f || Math.abs(q[9]) * h > .02f;
                     Path o = new Path();
                     o.moveTo((q[0] + mx) * w, (q[1] + my) * h);
                     for (int j = 2; j < 8; j += 2) o.lineTo((q[j] + mx) * w, (q[j + 1] + my) * h);
                     o.close();
                     c.drawPath(o, p);
                 }
-                postInvalidateOnAnimation();
+                if (goes) postInvalidateOnAnimation(); else postInvalidateDelayed(100);      // a frame that stays needs no new drawing for every screen picture
             }
             if (t - printAt < 900) {
                 p.setColor(0xff4ade80);
