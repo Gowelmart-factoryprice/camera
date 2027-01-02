@@ -86,7 +86,11 @@ async function team() {
     }
     await js('window.EY.x=0,GWScanCamApp.read(1),1'); ok('no print with the line', await until('window.EY.x', 5) && await js('window.EY.x[0].length===0&&window.EY.x[1].line>=0'));
     await js('GWScanCamApp.line(-1),window.EY.x=0,1'); ok('off: as before', await until('window.EY.i.line===undefined', 8)); hang('label.png'); await nap(2); let t = ''; for (let i = 0; i < 5 && !/TESTPHONE/.test(t); i++) { await js('window.EY.x=0,GWScanCamApp.read(1),1'); await until('window.EY.x', 25); t = await js('JSON.stringify(window.EY.x)'); } ok('and print is read again', /TESTPHONE/.test(t), t.slice(0, 200)); shot('a3-off');
-    console.log(sh('logcat -d -s GoWelMart').split('\n').filter(x => / line|picture:/.test(x)).slice(0, 8).join('\n')); await js('GWScanCamApp.close(1),1'); return;
+    console.log(sh('logcat -d -s GoWelMart').split('\n').filter(x => / line|picture:/.test(x)).slice(0, 8).join('\n')); await js('GWScanCamApp.close(1),1'); await nap(2);
+    // the live page's own switch: Test camera, "Barcode only", a tap on the picture, and the code stands there
+    hang('kinds.png'); await js('location.reload(),1').catch(() => 0); await nap(4); await again(); await js('GWBox.open(),1'); ok('Test camera of the page', await until(`!!document.getElementById('gbl')`, 15)); await nap(8); await js(`document.getElementById('gbl').click(),1`); await nap(3); shot('a4-page');
+    const R = JSON.parse(await js(`(function(){var r=document.querySelector('.gwv').getBoundingClientRect();return JSON.stringify([r.left,r.top,r.width,r.height])})()`)), seen = []; for (let f = .1; f < .95; f += .07) { sh(`input tap ${Math.round((R[0] + R[2] * .2) * dp)} ${Math.round(top0 + (R[1] + R[3] * f) * dp)}`); await nap(2); const u = await js(`(document.getElementById('gbr')||{}).innerText||''`), k = all.find(x => u.includes(x)); if (k && !seen.includes(k)) { seen.push(k); console.log('page:', u.replace(/\s+/g, ' ').slice(0, 160)); } }
+    ok('"Barcode only" of the page gives the codes under the line', seen.length > 1, seen.join()); shot('a5-page'); return;
   }
   if (part.includes('order')) {      // orders in which the details of one box could go to the next one, in "Scan for the PC" and in Scan QC, with the live page
     const at = new URL('./office/', import.meta.url).pathname, plan = JSON.parse(fs.readFileSync(at + 'run.json')); own = (await import(at + 'sheet.mjs')).answer;
