@@ -101,29 +101,37 @@ final class Eye {
 
     /** Finds out about the phone's cameras ahead, so that the first opening does not wait for it. */
     void warm() {
-        if (mem.getInt(BAD, 0) < 2) try { ProcessCameraProvider.getInstance(me.getApplicationContext()); } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "warm: " + e); }
+        if (bad(BAD) < 2) try { ProcessCameraProvider.getInstance(me.getApplicationContext()); } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "warm: " + e); }
     }
 
     // the app was closed twice while print was read: it is left out on this phone
     private void print(byte[] b, int w, int h, int turn, Read.Out out) {
-        int bad = mem.getInt(BAD + "t", 0);
+        int bad = bad(BAD + "t");
         if (bad >= 2) { out.lines(null, 0); return; }
-        mem.edit().putInt(BAD + "t", bad + 1).commit();
+        bad(BAD + "t", bad + 1);
         Read.Out o = (l, ms) -> { mem.edit().remove(BAD + "t").apply(); out.lines(l, ms); };
         if (b == null) text.warm(o); else text.read(b, w, h, turn, o);
     }
 
-    private static void no(Told t) { try { t.tell(new JSONObject().put("s", "busy")); } catch (JSONException ignored) { } }
+    /** How often in a row the app was closed in the middle of it. Old troubles don't count: otherwise one bad moment keeps a phone on the slow web camera for a whole version. */
+    private int bad(String k) {
+        long l = System.currentTimeMillis() - mem.getLong(k + "at", 0);
+        return l >= 0 && l < 600000 ? mem.getInt(k, 0) : 0;
+    }
+
+    private void bad(String k, int n) { mem.edit().putInt(k, n).putLong(k + "at", System.currentTimeMillis()).commit(); }
+
+    private static void no(Told t, String why) { try { t.tell(new JSONObject().put("s", "busy").put("why", why)); } catch (JSONException ignored) { } }
 
     // ---- what the page asks for, all on the main thread. n = the page's number of this opening ----
     void open(int n, View web, JSONObject at, Told t) {
         if (now != null) now.end(null);
         this.web = web;
         // the app was closed twice in the middle of opening this camera: on this phone the page goes on with the web camera
-        int bad = mem.getInt(BAD, 0);
-        if (bad >= 2) { no(t); return; }
-        mem.edit().putInt(BAD, bad + 1).commit();
-        try { now = new Look(n, t); } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "eye: " + e); no(t); return; }
+        int bad = bad(BAD);
+        if (bad >= 2) { no(t, "closed twice"); return; }
+        bad(BAD, bad + 1);
+        try { now = new Look(n, t); } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "eye: " + e); no(t, String.valueOf(e)); return; }
         root.addView(now, root.indexOfChild(web) + 1, new FrameLayout.LayoutParams(0, 0));
         place(n, at);
         now.start();
@@ -417,6 +425,9 @@ final class Eye {
             touchedAt = seenAt = newAt = SystemClock.elapsedRealtime();
             warmth();
             postDelayed(tick, 1000);
+            // the page gives up after 4 s and stays on its slow web camera. The app knows better whether the camera is still coming, so it says itself when it does not
+            tell("asking", null, null);
+            postDelayed(() -> { if (!over && !up) { if (why == null) why = "no picture in 9 s"; end("busy"); } }, 9000);
             ListenableFuture<ProcessCameraProvider> f = ProcessCameraProvider.getInstance(me.getApplicationContext());
             f.addListener(() -> {
                 if (over) return;
@@ -426,7 +437,28 @@ final class Eye {
 
         private void broke(Exception e) {
             android.util.Log.w("GoWelMart", "camera: " + e);
-            end("busy");
+            why = String.valueOf(e);
+            if (up) end("busy"); else once();
+        }
+
+        private String why;
+        private int binds;
+        private boolean soon;
+
+        /**
+         * The camera did not open. Mostly somebody is just letting go of it: the page's own camera (Take photo), another app, or the phone has only now come back to this app.
+         * Also the state that a new opening hears first can be the error of the last one. So it is asked for again a few times before the page has to take its slow web camera.
+         */
+        private void once() {
+            if (soon || over) return;
+            soon = true;
+            postDelayed(() -> {
+                soon = false;
+                if (over || up || paused) return;
+                if (++binds > 4 || all == null) { end("busy"); return; }
+                android.util.Log.i("GoWelMart", "camera again, " + why);
+                try { bind(mem.getBoolean("calm2", false)); } catch (Exception | LinkageError e) { why = String.valueOf(e); once(); }
+            }, binds == 0 ? 500 : 1300);
         }
 
         private ResolutionSelector size(int w, int h) {
@@ -532,8 +564,9 @@ final class Eye {
                 CameraState.StateError e = s.getError();
                 if (e == null || over) return;
                 android.util.Log.w("GoWelMart", "camera state " + e.getCode());
-                // CameraX tries again by itself; the page is told at once, it can use the web camera
-                end(up ? "end" : "busy");
+                if (up) { end("end"); return; }
+                why = "camera state " + e.getCode();
+                once();
             });
         }
 
@@ -711,7 +744,7 @@ final class Eye {
                 boolean slow = all && count == took.length && w > 1600 && mid() > 260;
                 me.runOnUiThread(() -> {
                     if (over) return;
-                    if (!up) { up = true; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, weak ? 1800 : 300); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
+                    if (!up) { up = true; why = null; mem.edit().remove(BAD).apply(); postDelayed(() -> { if (!over) ready(); }, weak ? 1800 : 300); tell("up", "light", cam != null && cam.getCameraInfo().hasFlashUnit()); }
                     told.tell(m);
                     top.go(goX, goY);
                     top.show(lines, keys, SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - t0));
@@ -724,7 +757,7 @@ final class Eye {
                 wrong = 0;
             } catch (Exception | LinkageError | OutOfMemoryError e) {
                 android.util.Log.w("GoWelMart", "picture: " + e);
-                if (++wrong == 5) me.runOnUiThread(() -> end("busy"));
+                if (++wrong == 5) me.runOnUiThread(() -> { why = String.valueOf(e); end("busy"); });
             }
         }
 
@@ -971,10 +1004,8 @@ final class Eye {
              */
             void full(int lean) {
                 if (strip || soft || area == null || weak && texts % 2 == 1) { full(new int[]{lean}, 0, null, 0, 0); return; }
-                // upright first: that is how a label is mostly held
-                int[] all = {lean, (lean + 90) % 360, (lean + 270) % 360, (lean + 180) % 360};
-                for (int k = 2; k < 4; k++) if (all[k] == 0) { all[k] = all[1]; all[1] = 0; }
-                full(weak ? new int[]{lean, all[1 + spin++ % 3]} : all, 0, null, 0, 0);
+                // ML Kit itself reads most print that stands on its side or head, so one other direction is enough
+                full(new int[]{lean, lean == 0 ? spin++ % 2 == 0 ? 90 : 270 : 0}, 0, null, 0, 0);
             }
 
             void full(int[] ways, int i, JSONArray had, int most, int at) {
@@ -1091,10 +1122,10 @@ final class Eye {
         private long mid() { long[] t = took.clone(); Arrays.sort(t); return t[t.length / 2]; }
 
         /** why = what the page is told, null = it asked for the end itself. */
-        void end(String why) {
+        void end(String state) {
             if (over) return;
             over = true;
-            if (why != null) tell(why, null, null);
+            if (state != null) tell(state, "busy".equals(state) && why != null ? "why" : null, why);
             if (now == this) now = null;
             removeCallbacks(tick);
             if (Build.VERSION.SDK_INT >= 29 && heat != null) try { ((PowerManager) me.getSystemService(Context.POWER_SERVICE)).removeThermalStatusListener((PowerManager.OnThermalStatusChangedListener) heat); } catch (RuntimeException ignored) { }
