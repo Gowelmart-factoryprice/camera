@@ -21,7 +21,7 @@ jobs:
         env:
           MSG: ${{ github.event.head_commit.message }}
           ALL: >-
-            [{"api": 36, "test": "stock"}, {"api": 34, "test": "stock"}, {"api": 36, "test": "stock-update"}, {"api": 36, "test": "purchase-scan", "back": "virtualscene"}, {"api": 34, "test": "warehouse-scan", "back": "virtualscene"}, {"api": 36, "test": "purchase-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-long", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-office", "back": "virtualscene", "pic": "label"}, {"api": 34, "test": "warehouse-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-link"}, {"api": 36, "test": "purchase-photo"}, {"api": 36, "test": "warehouse-update"}, {"api": 34, "test": "warehouse-link"}, {"api": 34, "test": "warehouse-photo"}, {"api": 34, "test": "purchase-update"}, {"api": 30, "test": "purchase-link"}, {"api": 36, "test": "camera"}]
+            [{"api": 36, "test": "stock"}, {"api": 34, "test": "stock"}, {"api": 36, "test": "stock-update"}, {"api": 36, "test": "purchase-scan", "back": "virtualscene"}, {"api": 34, "test": "warehouse-scan", "back": "virtualscene"}, {"api": 36, "test": "purchase-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-long", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-tiny", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-save", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-office", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-mix", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-order", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-old-mix", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-old-order", "back": "virtualscene", "pic": "label"}, {"api": 34, "test": "warehouse-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-link"}, {"api": 36, "test": "purchase-photo"}, {"api": 36, "test": "warehouse-update"}, {"api": 34, "test": "warehouse-link"}, {"api": 34, "test": "warehouse-photo"}, {"api": 34, "test": "purchase-update"}, {"api": 30, "test": "purchase-link"}, {"api": 36, "test": "camera"}]
         run: |
           W=$(printf '%s' "$MSG" | sed -n 's/.*\[only \([a-z-]*\)\].*/\1/p' | head -1)
           echo "tests=$(printf '%s' "$ALL" | jq -c --arg w "$W" '[.[]|select(.test|contains($w))]')" >> "$GITHUB_OUTPUT"
@@ -36,6 +36,9 @@ jobs:
           run() { $G "$@" > log.txt 2>&1 && tail -3 log.txt || { cat log.txt; { grep -A3 -E 'error:|Error:|ERROR' log.txt | head -40; grep -A8 'What went wrong' log.txt; } | cut -c1-300 | sed 's/^/::error::/'; exit 1; }; }
           run assembleRelease lintCameraRelease lintPurchaseRelease lintWarehouseRelease lintStockRelease assembleDebug
           for f in camera purchase warehouse stock; do cp $O/$f/release/app-$f-release-unsigned.apk apk/$f-unsigned.apk; cp $O/$f/debug/app-$f-debug.apk apk/$f-test.apk; done
+          # the version that phones may still have (1.5), for the tests called "old"
+          OLD=c04492489b5f25c6c2a8e88ecc27e6b9be05e6ff; git fetch -q --depth 1 origin $OLD; mkdir -p /tmp/old; git archive $OLD android | tar x -C /tmp/old
+          (G="gradle -p /tmp/old/android --console=plain"; run assemblePurchaseDebug); cp /tmp/old/$O/purchase/debug/app-purchase-debug.apk apk/purchase-old-test.apk
           run assembleDebug -PtestCode=99
           for f in camera purchase warehouse stock; do cp $O/$f/debug/app-$f-debug.apk apk/$f-test-newer.apk; done; ls -l apk
       - uses: actions/upload-artifact@v4
@@ -43,7 +46,7 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 24      # starting the virtual phone alone can take ten
     strategy: { fail-fast: false, matrix: { include: '${{ fromJSON(needs.build.outputs.tests) }}' } }
     steps:
       - uses: actions/checkout@v4

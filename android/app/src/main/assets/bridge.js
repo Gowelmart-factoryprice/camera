@@ -68,7 +68,7 @@
     // Scan QC with the phone's own camera, drawn on top of the page in the given rectangle (Eye.java). id = a number of the page, one camera at a time
     if (window.GWEYE) {
       var eye = function (id, w, o) { o = o || {}; o.do = 'eye'; o.n = id; o.go = w; call(o).catch(function () { }); }, last = 0;
-      var at = function (x, y, w, h, o) { o = o || {}; return { x: x, y: y, w: w, h: h, vw: window.innerWidth, r: +o.r || 0, light: !!o.light, shape: !!o.shape }; };
+      var at = function (x, y, w, h, o) { o = o || {}; return { x: x, y: y, w: w, h: h, vw: window.innerWidth, r: +o.r || 0, light: !!o.light, shape: !!o.shape, saver: o.saver == null ? undefined : !!o.saver }; };
       window.GWScanCamApp = {
         v: function () { return 2; },
         looks: 1,      // open and place take a sixth value: { r: round corners, light: the app's own light button, shape: a button that answers with the state 'shape' }
@@ -76,6 +76,7 @@
         place: function (id, x, y, w, h, o) { eye(id, 'place', at(x, y, w, h, o)); },
         read: function (id) { eye(id, 'text'); },
         light: function (on) { eye(last, 'light', { on: !!on }); },
+        saver: function (on) { eye(last, 'saver', { on: !!on }); },      // since 1.6: fewer looks when nothing changes, pause after a minute without a box; states 'pause' and 'go'
         mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },
         close: function (id) { eye(id, 'close'); }
       };

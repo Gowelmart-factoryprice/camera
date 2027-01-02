@@ -62,7 +62,7 @@ final class Read {
             Collections.sort(row, (a, b) -> Integer.compare(a.getBoundingBox().left, b.getBoundingBox().left));
             for (Text.Line l : row) {
                 Rect q = l.getBoundingBox();
-                o.put(new JSONArray().put(l.getText()).put(Math.round(l.getConfidence() * 100)).put(q.left).put(q.top).put(q.width()).put(q.height()));
+                o.put(new JSONArray().put(l.getText().replaceAll("(?<=\\d) ?G8\\b", "GB")).put(Math.round(l.getConfidence() * 100)).put(q.left).put(q.top).put(q.width()).put(q.height()));
             }
             i = n;
         }

@@ -18,6 +18,8 @@ import androidx.camera.core.FocusMeteringResult;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.os.Build;
+import android.os.PowerManager;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -136,6 +138,8 @@ final class Eye {
         Rect r = new Rect(x, y, x + w, y + h);
         boolean seen = w > 0 && h > 0 && r.intersect(0, 0, web.getWidth(), web.getHeight());
         now.setVisibility(seen ? View.VISIBLE : View.INVISIBLE);
+        now.hid = !seen;
+        if (at.has("saver")) saver(at.optBoolean("saver"));
         if (!seen) return;
         // what hangs over the page's edge is cut off, the picture itself stays where it is
         FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) now.getLayoutParams(), i = (FrameLayout.LayoutParams) now.in.getLayoutParams();
@@ -155,7 +159,14 @@ final class Eye {
     }
 
     /** One sharp picture is read for printed text. Answer: { id, l, i }. */
-    void text(int n) { if (now != null && now.n == n) now.want = true; }
+    void text(int n) { if (now != null && now.n == n) now.ask(); }
+
+    /** Battery saver, kept on this phone. Off = full speed all the time and no pause by itself. */
+    void saver(boolean on) {
+        if (on == mem.getBoolean("saver", true)) return;
+        mem.edit().putBoolean("saver", on).apply();
+        if (now != null) now.save(on);
+    }
 
     void light(int n, boolean on) { if (now != null && now.n == n) now.press(on); }
 
@@ -189,6 +200,119 @@ final class Eye {
         private float near;
         private volatile boolean over;
         private volatile int vw, vh;
+
+        // ---- battery and heat ----
+        volatile boolean hid;                                  // the rectangle is scrolled away
+        private volatile boolean saving = mem.getBoolean("saver", true);
+        private boolean paused, nap;                           // nap = the light is off only until bars come
+        private TextView rest;
+        private volatile int hot;                              // what Android says about the heat: 0 fine, 2 warm, 3 hot
+        private volatile long seenAt, newAt;                   // last time bars, a code or print was there; last time something new was
+        private long turnedAt;
+        private long freshAt;                                  // last time the picture became another one
+        private boolean fresh;
+        private float[] refX, refY;
+        private final List<String> known = new ArrayList<>();
+        private Object heat;
+
+        void ask() {
+            newAt = SystemClock.elapsedRealtime();
+            if (!paused) { want = true; return; }
+            try { told.tell(new JSONObject().put("l", new JSONArray()).put("i", new JSONObject().put("pause", true))); } catch (JSONException ignored) { }
+        }
+
+        void save(boolean on) { saving = on; if (!on && paused) wake(); }
+
+        private void warmth() {
+            if (Build.VERSION.SDK_INT < 29) return;
+            try {
+                PowerManager p = (PowerManager) me.getSystemService(Context.POWER_SERVICE);
+                hot = p.getCurrentThermalStatus();
+                PowerManager.OnThermalStatusChangedListener l = h -> { hot = h; android.util.Log.i("GoWelMart", "heat " + h); };
+                p.addThermalStatusListener(l);
+                heat = l;
+            } catch (RuntimeException e) { android.util.Log.w("GoWelMart", "heat: " + e); }
+        }
+
+        /** Once a second: a long time without a box pauses the camera, one tap goes on. The page hears that it is still there. */
+        private final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (over) return;
+                long t = SystemClock.elapsedRealtime();
+                if (!paused && up && saving && (t - Math.max(seenAt, touchedAt) > 60000 || t - Math.max(newAt, touchedAt) > 120000)) pause();
+                if (up && (paused || hid)) try { told.tell(new JSONObject().put("c", new JSONArray()).put("i", new JSONObject().put(paused ? "pause" : "hid", true))); } catch (JSONException ignored) { }
+                if (hot > 2 && lit) { nap = false; asked = true; light(false); }
+                postDelayed(this, 1000);
+            }
+        };
+        private long touchedAt;
+
+        private void pause() {
+            if (paused || all == null) return;
+            paused = true;
+            want = false;
+            nap |= lit;
+            if (lit) { lit = false; lamp.setTextColor(Color.WHITE); tell("light", "on", false); }
+            if (rest == null) {
+                rest = new TextView(me);
+                rest.setText("Paused to save battery\nTap to go on");
+                rest.setTextColor(Color.WHITE);
+                rest.setTextSize(18);
+                rest.setGravity(Gravity.CENTER);
+                rest.setBackgroundColor(0xff10141c);
+                rest.setOnClickListener(v -> wake());
+                in.addView(rest, new LayoutParams(-1, -1));
+            }
+            rest.setVisibility(VISIBLE);
+            rest.bringToFront();
+            all.unbindAll();
+            android.util.Log.i("GoWelMart", "camera paused");
+            tell("pause", null, null);
+        }
+
+        private void wake() {
+            if (!paused || over) return;
+            paused = false;
+            rest.setVisibility(GONE);
+            touchedAt = seenAt = newAt = SystemClock.elapsedRealtime();
+            tell("go", null, null);
+            try { bind(mem.getBoolean("calm2", false)); } catch (Exception e) { broke(e); }
+        }
+
+        /** How long to wait after the last look. Full speed while something new is in view, few looks when all is read or nothing is there. */
+        private long gap(long t) {
+            long g = 30;
+            if (saving && !want && tries == 0) {
+                long l = t - freshAt;
+                if (l > 2500) g = hits > 0 && opens > 0 ? l > 10000 ? 120 : 30 : hits > 0 || !known.isEmpty() ? 280 : 200;
+                else if (hits == 0 && known.isEmpty() && t - someAt > 3000) g = 150;      // the phone moves, but no box is there
+            }
+            if (text.busy && weak) g = Math.max(g, Math.max(130, 4 * cost));
+            return Math.max(g, hot > 2 ? 250 : hot > 1 ? 120 : 0);
+        }
+
+        /** Another picture than the one that was there? The same label in an unsteady hand stays below 16 to 19, another one is above 29. */
+        private boolean other(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
+            float[][] p = sides(q, cx, cy, cw, ch, turn, 4);
+            if (refX != null && off(refX, p[0]) + off(refY, p[1]) < 18) return false;
+            refX = p[0];
+            refY = p[1];
+            return true;
+        }
+
+        private float off(float[] a, float[] b) {
+            int n = a.length, m = 24;
+            float low = Float.MAX_VALUE;
+            for (int s = -m; s <= m; s += 2) {
+                float u = 0, v = 0, t = 0;
+                int x0 = Math.max(0, -s), x1 = Math.min(n, n - s), c = x1 - x0;
+                for (int x = x0; x < x1; x++) { u += a[x]; v += b[x + s]; }
+                for (int x = x0; x < x1; x++) t += Math.abs(a[x] - u / c - b[x + s] + v / c);
+                low = Math.min(low, t / c);
+            }
+            return low / n;
+        }
 
         Look(int n, Told t) {
             super(me);
@@ -278,6 +402,9 @@ final class Eye {
 
         void start() {
             life.setCurrentState(Lifecycle.State.RESUMED);
+            touchedAt = seenAt = newAt = SystemClock.elapsedRealtime();
+            warmth();
+            postDelayed(tick, 1000);
             ListenableFuture<ProcessCameraProvider> f = ProcessCameraProvider.getInstance(me.getApplicationContext());
             f.addListener(() -> {
                 if (over) return;
@@ -358,7 +485,7 @@ final class Eye {
         private void watch(boolean blurred, boolean code, float x, float y, boolean bars) {
             long t = SystemClock.elapsedRealtime();
             if (code) codeSeen = t;
-            if (!blurred || code) { blurSince = 0; top.say(tilt ? "Bright spot. Tilt the box a little" : null); return; }
+            if (!blurred || code) { blurSince = 0; top.say(hot > 2 ? "The phone is hot. Scanning slower" : tilt ? "Bright spot. Tilt the box a little" : null); return; }
             if (blurSince == 0) blurSince = t;
             long l = t - blurSince;
             // the box moved after the tap: don't keep a focus that is wrong now
@@ -370,6 +497,7 @@ final class Eye {
         }
 
         private void bind(boolean calm) throws Exception {
+            if (paused) return;
             CameraSelector way = all.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
             CameraInfo i = all.getCameraInfo(way);
             Range<Integer> even = new Range<>(30, 30);
@@ -416,6 +544,8 @@ final class Eye {
 
         /** A person pressed the light button: this counts, also at the next opening. */
         void press(boolean on) {
+            touchedAt = SystemClock.elapsedRealtime();
+            nap = false;
             if (on == lit) return;
             asked = true;
             mine = false;
@@ -430,6 +560,9 @@ final class Eye {
         private void lamp(int m, double glare, boolean bars, boolean imei) {
             long t = SystemClock.elapsedRealtime();
             int kept = mem.getInt("lamp", 0);
+            if (nap && bars && hot < 3) { nap = false; litAt = t; light(true); return; }
+            if (saving && lit && t - Math.max(seenAt, touchedAt) > 12000) { nap = true; light(false); return; }
+            if (hot > 2) return;
             if (!asked && kept != 0) { asked = true; if (kept == 1) light(true); return; }
             if (imei || !bars) barsSince = 0; else if (barsSince == 0) barsSince = t;
             if (mine && lit && glare > .12 && barsSince != 0 && t - litAt > 2000 && t - barsSince > 2000) { mine = false; light(false); return; }
@@ -442,6 +575,7 @@ final class Eye {
 
         void light(boolean on) {
             if (cam == null || !cam.getCameraInfo().hasFlashUnit()) return;
+            if (paused) { nap = on; return; }
             try {      // half the light where the phone can do it, and a darker picture with it: the bright spot on shiny labels stays small
                 CameraInfo c = cam.getCameraInfo();
                 if (c.isTorchStrengthSupported()) cam.getCameraControl().setTorchStrengthLevel(Math.max(1, c.getMaxTorchStrengthLevel() / 2));
@@ -449,7 +583,7 @@ final class Eye {
                 if (e.isExposureCompensationSupported()) cam.getCameraControl().setExposureCompensationIndex(on ? Math.max(e.getExposureCompensationRange().getLower(), (int) Math.round(-1 / e.getExposureCompensationStep().doubleValue())) : 0);
             } catch (RuntimeException e) { android.util.Log.w("GoWelMart", "light: " + e); }
             ListenableFuture<Void> f = cam.getCameraControl().enableTorch(on);
-            f.addListener(() -> { if (over) return; lit = on; lamp.setTextColor(on ? 0xffffe14d : Color.WHITE); tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
+            f.addListener(() -> { if (over || paused) return; lit = on; lamp.setTextColor(on ? 0xffffe14d : Color.WHITE); tell("light", "on", on); }, ContextCompat.getMainExecutor(me));
         }
 
         private void zoom(boolean keep) {
@@ -478,11 +612,12 @@ final class Eye {
                     return true;
                 }
             });
-            in.setOnTouchListener((v, e) -> { two.onTouchEvent(e); if (!two.isInProgress()) one.onTouchEvent(e); return true; });
+            in.setOnTouchListener((v, e) -> { touchedAt = SystemClock.elapsedRealtime(); two.onTouchEvent(e); if (!two.isInProgress()) one.onTouchEvent(e); return true; });
         }
 
         // ---- every picture, on its own thread ----
-        private long last, cost;
+        private long last, cost, glance;
+        private boolean rests;
         private int count, seq;
         private long tiltAt = -9999, someAt;
         private final long[] took = new long[10];
@@ -490,16 +625,26 @@ final class Eye {
         private void picture(ImageProxy p) {
             try (ImageProxy q = p) {
                 long t0 = SystemClock.elapsedRealtime();
-                if (over || vw == 0 || t0 - last < (text.busy && weak ? Math.max(130, 4 * cost) : t0 - someAt > 10000 ? 120 : 30)) return;
-                last = t0;
+                if (over || vw == 0 || hid && up || t0 - glance < (rests ? 60 : 20)) return;      // at rest every second picture is enough
+                glance = t0;
                 // only the part that is seen in the rectangle
                 int w = q.getWidth(), h = q.getHeight(), turn = q.getImageInfo().getRotationDegrees();
                 boolean side = turn % 180 != 0;
                 float a = side ? vh : vw, b = side ? vw : vh, s = Math.max(a / w, b / h);
                 int cw = Math.min(w, Math.round(a / s)) & ~1, ch = Math.min(h, Math.round(b / s)) & ~1, cx = (w - cw) / 2 & ~1, cy = (h - ch) / 2 & ~1;
                 q.setCropRect(new Rect(cx, cy, cx + cw, cy + ch));
+                if (someAt == 0) someAt = freshAt = t0;
+                // every picture is compared with the last one: this costs next to nothing, reading it does
+                if (other(q, cx, cy, cw, ch, turn)) { freshAt = t0; fresh = true; turnedAt = t0; }
+                else if (turnedAt > 0 && t0 - turnedAt > 500) { turnedAt = 0; freshAt = t0; fresh = true; }      // and once more when it has come to rest: only now print can be read
+                long wait = gap(t0);
+                rests = wait > 60;
+                if (t0 - last < wait) {
+                    if (hot > 1 || text.busy && weak || hits > 0 || !known.isEmpty() || t0 - last < 60 || how(q, cx, cy, cw, ch, turn).optInt("st") < 1) return;
+                    freshAt = t0;      // bars have just come into view
+                }
+                last = t0;
                 // in turn: everything in every direction, the quick one, everything level, the quick one
-                if (someAt == 0 || hits > 0) someAt = t0;      // nothing with bars for ten seconds: fewer looks keep the phone cool
                 int step = seq++ % 4;
                 boolean all = step == 0 || step == 2 && t0 - tiltAt < 2000;
                 List<BarcodeReader.Result> l = (all ? reader : step == 2 ? flat : quick).read(q);
@@ -523,7 +668,13 @@ final class Eye {
                 moved(q, cx, cy, cw, ch, turn);
                 long tl = SystemClock.elapsedRealtime();
                 // a strong phone looks as often as fits into 70 ms, at other places and in other ways
-                for (int k = weak ? 1 : 6, v = -1; k > 0 && v != vain && (k > 4 || SystemClock.elapsedRealtime() - tl < 70); k--) { v = vain; again(quick, q, cx, cy, cw, ch, turn, c, lines, keys); }
+                for (int k = weak ? 1 : hot > 2 ? 1 : hot > 1 ? 2 : 6, v = -1; k > 0 && v != vain && (k > 4 || SystemClock.elapsedRealtime() - tl < 70); k--) { v = vain; again(quick, q, cx, cy, cw, ch, turn, c, lines, keys); }
+
+                if (hits > 0 || !keys.isEmpty()) { someAt = t0; seenAt = t0; }
+                for (String k : keys) if (!known.contains(k)) { freshAt = newAt = t0; known.add(k); }
+                if (keys.isEmpty() && hits == 0) { if (t0 - someAt > 1500) known.clear(); } else if (known.size() > 40) known.clear();
+                i.put("fresh", fresh).put("hot", hot).put("saver", saving);
+                fresh = false;
 
                 long ms = cost = SystemClock.elapsedRealtime() - t0;      // while print is read, a weak phone looks for barcodes less often: both would only wait for each other
                 i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
@@ -553,7 +704,7 @@ final class Eye {
                     lamp(i.optInt("m", 255), i.optDouble("g"), i.optInt("st") > 1, sure);
                     watch(soft, code && !missing, (float) i.optDouble("ax", .5), (float) i.optDouble("ay", .5), i.optInt("st") > 1);
                     // a phone that needs long for so many points reads smaller pictures from now on
-                    if (slow) { mem.edit().putBoolean("calm2", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
+                    if (slow && !paused) { mem.edit().putBoolean("calm2", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
                 });
                 if (want || tries > 0) pick(q, cx, cy, cw, ch, turn);
                 wrong = 0;
@@ -574,16 +725,21 @@ final class Eye {
             long now = SystemClock.elapsedRealtime();
             // sharp bars without a number yet: print waits a moment, so that the whole phone works for the number
             if (want && tries == 0 && barsAt > 0 && now - codeAt > 3000 && now - barsAt < 300) return;
-            if (want) { want = false; tries = barsAt > 0 ? 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
+            if (want) { want = false; tinyNow = tinyAt; tinyAt = null; tries = barsAt > 0 ? 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
             if (blur && ++waited < 10) return;      // a moment for the focus
             int wx = cx, wy = cy, ww = cw, wh = ch;
             boolean lies = turn % 180 != 0;
             int uw = lies ? ch : cw, uh = lies ? cw : ch, ux = 0, uy = 0;
             // bars are there but not both IMEIs: every second look is a quick one at just these lines, because the digits are printed there too
             boolean strip = texts % 2 == 1 && barsAt > 0 && opens > 0 && now - bothAt > 2500;
-            float[] z = strip ? lines(uw, uh) : area;
+            // the label was read but not its storage: once more only the lines around the colour, enlarged
+            float[] tz = tinyNow;
+            boolean fine = tz != null && asks - tinyMs < 3000;
+            if (fine) strip = false;
+            float[] z = fine ? new float[]{within(tz[0] + goX - tz[4]), within(tz[1] + goY - tz[5]), within(tz[2] + goX - tz[4]), within(tz[3] + goY - tz[5])} : strip ? lines(uw, uh) : area;
+            fine &= z[2] - z[0] > .05f && z[3] - z[1] > .02f;
             // big names have few edges and can lie outside of it
-            if (z != null && (strip || texts % 2 == 1) && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
+            if (z != null && (fine || strip || texts % 2 == 1) && (z[2] - z[0]) * (z[3] - z[1]) < .75f) {
                 int ex = Math.round(z[2] * uw), ey = Math.round(z[3] * uh);
                 ux = Math.round(z[0] * uw); uy = Math.round(z[1] * uh);
                 int sw = ex - ux & ~1, sh = ey - uy & ~1, kx, ky;
@@ -620,6 +776,7 @@ final class Eye {
             byte[] sb = small;
             small = null;
             float ax = atX, ay = atY;
+            boolean isStrip = strip, isFine = fine;
             java.util.concurrent.atomic.AtomicBoolean said = new java.util.concurrent.atomic.AtomicBoolean();
             // the lines belong to the picture turned by "lean" degrees; the frames on the screen are turned back
             Say say = (l, lean, ms, quick) -> {
@@ -628,7 +785,7 @@ final class Eye {
                     if (over) return;
                     boolean flat = lean % 180 != 0;
                     if (l != null) try { top.print(upright(l, lean, w, h), w, h, ax, ay); } catch (JSONException ignored) { }
-                    try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", flat ? h : w).put("h", flat ? w : h).put("turn", lean).put("imei", printed(l)).put("strip", strip).put("small", quick).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
+                    try { told.tell(new JSONObject().put("l", l == null ? JSONObject.NULL : l).put("i", new JSONObject().put("w", flat ? h : w).put("h", flat ? w : h).put("turn", lean).put("imei", printed(l)).put("strip", isStrip).put("fine", isFine).put("small", quick).put("ms", ms).put("wait", t1 - t2).put("age", SystemClock.elapsedRealtime() - t3).put("part", mx > 0 || my > 0))); } catch (JSONException ignored) { }
                 });
             };
             // no answer in time: the page may ask again
@@ -636,8 +793,8 @@ final class Eye {
             // the way that codes or print stood last comes first
             int seen = SystemClock.elapsedRealtime() - codeAt < 3000 ? Math.floorMod(Math.round(angle / 90f) * 90, 360) : face;
             // a label with bars has no big letters, and when the small copy has just given them, the small print is next
-            boolean skip = strip || barsAt > 0 || SystemClock.elapsedRealtime() - bigAt < 1500 && seen == face;
-            new Once(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, say).go(seen, skip);
+            boolean skip = strip || fine || barsAt > 0 || SystemClock.elapsedRealtime() - bigAt < 1500 && seen == face;
+            new Once(b, a, c, e, sb, smw, smh, w, h, mx, my, t1, ax, ay, fine, say).go(seen, skip);
         }
 
         private volatile long bothAt = -9999;  // both IMEIs were read from bars
@@ -654,15 +811,23 @@ final class Eye {
 
         /** The picture's movement from one to the next, from its brightness by columns and by rows: frames around print that was read half a second ago go along with it. */
         private void moved(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
+            float[][] p = sides(q, cx, cy, cw, ch, turn, 1);
+            if (wasX != null) { goX += slide(wasX, p[0]) / N; goY += slide(wasY, p[1]) / N; }
+            wasX = p[0];
+            wasY = p[1];
+        }
+
+        private static final int N = 160;
+
+        private float[][] sides(ImageProxy q, int cx, int cy, int cw, int ch, int turn, int step) {
             ByteBuffer d = q.getPlanes()[0].getBuffer();
             int[] to = ways(q.getPlanes()[0].getRowStride(), cx, cy, cw, ch, turn);
             boolean side = turn % 180 != 0;
-            int w = side ? ch : cw, h = side ? cw : ch, N = 160;
+            int w = side ? ch : cw, h = side ? cw : ch;
             float[] a = new float[N], b = new float[N];
-            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { int v = d.get(to[0] + x * w / N * to[1] + y * h / N * to[2]) & 255; a[x] += v; b[y] += v; }
-            if (wasX != null) { goX += slide(wasX, a) / N; goY += slide(wasY, b) / N; }
-            wasX = a;
-            wasY = b;
+            for (int y = step / 2; y < N; y += step) for (int x = 0, k = to[0] + y * h / N * to[2]; x < N; x++) a[x] += step * (d.get(k + x * w / N * to[1]) & 255);
+            for (int y = 0; y < N; y++) for (int x = step / 2, k = to[0] + y * h / N * to[2]; x < N; x += step) b[y] += step * (d.get(k + x * w / N * to[1]) & 255);
+            return new float[][]{a, b};
         }
 
         private float slide(float[] a, float[] b) {
@@ -682,6 +847,12 @@ final class Eye {
             return at + (c > 0 ? (l - r) / 2 / c : 0);
         }
 
+        private volatile float[] tinyAt;       // x0 y0 x1 y1 and where the picture had moved to
+        private float[] tinyNow;               // the same for the look that is being taken, maybe from two pictures
+        private volatile long tinyMs;
+
+        private float within(float v) { return Math.max(0, Math.min(1, v)); }
+
         private volatile int face;             // how the print stood the last time, 0 90 180 270
         private volatile long bigAt = -9999;
         private int spin, gone, miss;
@@ -689,16 +860,17 @@ final class Eye {
 
         /** One answer about print: big letters from a small copy at once, else all print of the full picture, in the direction in which it can be read. */
         private final class Once {
-            final byte[] b, sb; final int a, c, e, smw, smh, w, h, mx, my; final long t0; final Say say;
+            final byte[] b, sb; final int a, c, e, smw, smh, w, h, mx, my; final long t0; final float ax, ay; final boolean fine; final Say say;
             JSONArray tiny; int best = -1, good;
 
-            Once(byte[] b, int a, int c, int e, byte[] sb, int smw, int smh, int w, int h, int mx, int my, long t0, Say say) {
-                this.b = b; this.a = a; this.c = c; this.e = e; this.sb = sb; this.smw = smw; this.smh = smh; this.w = w; this.h = h; this.mx = mx; this.my = my; this.t0 = t0; this.say = say;
+            Once(byte[] b, int a, int c, int e, byte[] sb, int smw, int smh, int w, int h, int mx, int my, long t0, float ax, float ay, boolean fine, Say say) {
+                this.b = b; this.a = a; this.c = c; this.e = e; this.sb = sb; this.smw = smw; this.smh = smh; this.w = w; this.h = h; this.mx = mx; this.my = my; this.t0 = t0; this.ax = ax; this.ay = ay; this.fine = fine; this.say = say;
             }
 
             long ms() { return SystemClock.elapsedRealtime() - t0; }
 
             void go(int first, boolean skip) {
+                if (fine) { close(first); return; }
                 if (skip || sb == null) { bigAt = -9999; full(first); return; }
                 // a weak phone tries one other direction in each look, in turn
                 int[] ways = weak ? new int[]{first, (first + 90 * (1 + spin++ % 3)) % 360} : new int[]{first, (first + 90) % 360, (first + 270) % 360, (first + 180) % 360};
@@ -716,9 +888,57 @@ final class Eye {
                     JSONArray q = big(l, ways[i]);
                     if (q == null) { full(ways[i]); return; }
                     face = ways[i];
-                    bigAt = SystemClock.elapsedRealtime();
+                    bigAt = seenAt = SystemClock.elapsedRealtime();
                     say.say(q, ways[i], ms(), true);
                 });
+            }
+
+            /** Tiny print: twice as large, once as it is and once sharpened. Storage counts only when both say the same. */
+            void close(int lean) {
+                byte[] x = twice(b, a, c);
+                Eye.this.print(x, a * 2, c * 2, (e + 360 - lean) % 360, (l, ms) -> {
+                    if (over) return;
+                    sharper(x, a * 2, c * 2);
+                    Eye.this.print(x, a * 2, c * 2, (e + 360 - lean) % 360, (m, t) -> {
+                        JSONArray out = l == null ? null : new JSONArray();
+                        try {
+                            boolean same = sizes(l).equals(sizes(m));
+                            for (int k = 0; l != null && k < l.length(); k++) {
+                                JSONArray o = l.getJSONArray(k);
+                                for (int j = 2; j < 6; j++) o.put(j, o.getInt(j) / 2);
+                                if (!SIZE.matcher(o.getString(0)).find() || same && clear(o.getString(0))) out.put(o);
+                            }
+                            if (out != null) shift(out, lean);
+                        } catch (JSONException ignored) { }
+                        say.say(out, lean, ms(), false);
+                    });
+                });
+            }
+
+            /** Where tiny print with the storage should be when a label was read without it: around the colour, else above the IMEIs. */
+            void missing(JSONArray l, int lean) {
+                if (lean != 0 || l == null) return;      // places are only kept for a label that stands upright in the picture
+                JSONArray at = null;
+                for (int k = 0; k < l.length(); k++) {
+                    JSONArray o = l.optJSONArray(k);
+                    if (o == null || o.optInt(4) < o.optInt(5)) continue;
+                    String s = o.optString(0);
+                    if (clear(s) && o.optInt(1) >= 70) return;
+                    if (COLOUR.matcher(s).find()) at = o; else if (at == null && IMEI.matcher(s).find()) at = o;
+                }
+                if (at == null) {
+                    // no such line could be read, but bars are there: the storage mostly stands above the first one
+                    int x0 = w, y0 = h;
+                    for (int k = 0; k < hits; k++) { x0 = Math.min(x0, hx[k]); y0 = Math.min(y0, hy[k]); }
+                    if (hits < 3 || barsAt == 0) return;
+                    tinyMs = SystemClock.elapsedRealtime();
+                    tinyAt = new float[]{x0 / (float) w - .12f, y0 / (float) h - .2f, x0 / (float) w + .6f, y0 / (float) h, ax, ay};
+                    return;
+                }
+                float u = at.optInt(5), x = at.optInt(2), y = at.optInt(3);
+                boolean colour = COLOUR.matcher(at.optString(0)).find();
+                tinyMs = SystemClock.elapsedRealtime();
+                tinyAt = new float[]{(x - 5 * u) / w, (y - (colour ? 4 : 7) * u) / h, (x + Math.max(at.optInt(4), 16 * u) + 2 * u) / w, (y + (colour ? 5 : 1) * u) / h, ax, ay};
             }
 
             void full(int lean) {
@@ -727,7 +947,7 @@ final class Eye {
                     int g = worth(l);
                     if (l != null) try { shift(l, lean); } catch (JSONException ignored) { }
                     if (l != null && tiny != null && lean == best) join(l, tiny, scale(), lean % 180 != 0 ? w : h);
-                    if (g > 3) face = lean;
+                    if (g > 3) { seenAt = SystemClock.elapsedRealtime(); face = lean; missing(l, lean); }
                     else if (area != null) face = miss++ % 2 == 1 ? 0 : new int[]{90, 270, 180}[miss / 2 % 3];      // small print on its side: another direction next time
                     say.say(l, lean, ms(), false);
                 });
@@ -826,6 +1046,8 @@ final class Eye {
             over = true;
             if (why != null) tell(why, null, null);
             if (now == this) now = null;
+            removeCallbacks(tick);
+            if (Build.VERSION.SDK_INT >= 29 && heat != null) try { ((PowerManager) me.getSystemService(Context.POWER_SERVICE)).removeThermalStatusListener((PowerManager.OnThermalStatusChangedListener) heat); } catch (RuntimeException ignored) { }
             if (all != null) all.unbindAll();
             life.setCurrentState(Lifecycle.State.DESTROYED);
             line.shutdown();
@@ -883,6 +1105,56 @@ final class Eye {
     }
 
     private static final java.util.regex.Pattern ALONE = java.util.regex.Pattern.compile("\\W*IME[I1l|]\\s*[12]?\\s*[).:;]*\\s*", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern SIZE = java.util.regex.Pattern.compile("\\d\\s*[GT][B8]\\b|\\d\\s*[+/]\\s*(64|128|256|512)", java.util.regex.Pattern.CASE_INSENSITIVE),
+            COLOUR = java.util.regex.Pattern.compile("\\bCOLOU?R", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** Storage that makes sense: 8+128GB, 8GB/128GB or 12GB, and not 8128GB or 8-120GB. */
+    private static boolean clear(String s) {
+        java.util.regex.Matcher m = NUMBER.matcher(s);
+        boolean any = false;
+        while (m.find()) { if (!SIZES.contains(m.group(2)) || "-".equals(m.group(1))) return false; any = true; }
+        return any;
+    }
+
+    private static final java.util.regex.Pattern NUMBER = java.util.regex.Pattern.compile("(-?)\\s*(\\d+)\\s*[GT]B", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final List<String> SIZES = Arrays.asList("1", "2", "3", "4", "6", "8", "10", "12", "16", "18", "24", "32", "64", "128", "256", "512");
+
+    /** The numbers of all storage lines, to compare two readings. */
+    private static String sizes(JSONArray l) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; l != null && i < l.length(); i++) {
+            String s = l.optJSONArray(i) == null ? "" : l.optJSONArray(i).optString(0);
+            if (SIZE.matcher(s).find()) b.append(s.toUpperCase().replaceAll("G8\\b", "GB").replaceAll("[^0-9]+", " ").trim()).append('|');
+        }
+        return b.toString();
+    }
+
+    /** An NV21 picture twice as wide and high, only its brightness. */
+    private static byte[] twice(byte[] b, int w, int h) {
+        int W = w * 2;
+        byte[] o = new byte[W * h * 3];
+        Arrays.fill(o, W * h * 2, o.length, (byte) 128);
+        for (int y = 0; y < h * 2; y++) {
+            int y0 = y / 2, y1 = Math.min(h - 1, y0 + (y & 1));
+            for (int x = 0; x < W; x++) {
+                int x0 = x / 2, x1 = Math.min(w - 1, x0 + (x & 1));
+                o[y * W + x] = (byte) (((b[y0 * w + x0] & 255) + (b[y0 * w + x1] & 255) + (b[y1 * w + x0] & 255) + (b[y1 * w + x1] & 255) + 2) / 4);
+            }
+        }
+        return o;
+    }
+
+    /** Edges get stronger: every point minus the middle of its surroundings, 7 points wide and high. */
+    private static void sharper(byte[] b, int w, int h) {
+        int[] s = new int[(w + 1) * (h + 1)];
+        for (int y = 0; y < h; y++) { int z = 0; for (int x = 0; x < w; x++) { z += b[y * w + x] & 255; s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + z; } }
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int x0 = Math.max(0, x - 3), x1 = Math.min(w, x + 4), y0 = Math.max(0, y - 3), y1 = Math.min(h, y + 4), v = b[y * w + x] & 255;
+            int m = (s[y1 * (w + 1) + x1] - s[y0 * (w + 1) + x1] - s[y1 * (w + 1) + x0] + s[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+            b[y * w + x] = (byte) Math.max(0, Math.min(255, v + v - m));
+        }
+    }
 
     private interface Say { void say(JSONArray l, int lean, long ms, boolean quick); }
 
@@ -1172,19 +1444,21 @@ final class Eye {
             if (!was.isEmpty()) {
                 p.setColor(0xffffe14d);
                 p.setStrokeWidth(3 * d);
+                boolean goes = false;
                 for (java.util.Iterator<Object[]> i = was.values().iterator(); i.hasNext(); ) {
                     Object[] n = i.next();
                     long old = t - (long) n[1];
                     if (old > 450) { i.remove(); continue; }
                     float[] q = (float[]) n[0];
                     float mx = q[8] * Math.min(300, old), my = q[9] * Math.min(300, old);
+                    goes |= Math.abs(q[8]) * w > .02f || Math.abs(q[9]) * h > .02f;
                     Path o = new Path();
                     o.moveTo((q[0] + mx) * w, (q[1] + my) * h);
                     for (int j = 2; j < 8; j += 2) o.lineTo((q[j] + mx) * w, (q[j + 1] + my) * h);
                     o.close();
                     c.drawPath(o, p);
                 }
-                postInvalidateOnAnimation();
+                if (goes) postInvalidateOnAnimation(); else postInvalidateDelayed(100);      // a frame that stays needs no new drawing for every screen picture
             }
             if (t - printAt < 900) {
                 p.setColor(0xff4ade80);
