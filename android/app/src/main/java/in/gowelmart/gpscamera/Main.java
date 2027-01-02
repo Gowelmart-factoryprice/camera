@@ -287,6 +287,7 @@ public class Main extends Activity {
             case "text": eye.text(k); break;
             case "light": eye.light(k, o.optBoolean("on")); break;
             case "saver": eye.saver(o.optBoolean("on")); break;
+            case "line": eye.line(k, (float) o.optDouble("y", -1), (float) o.optDouble("x1", 0), (float) o.optDouble("x2", 1)); break;
             case "done": eye.done(o.optBoolean("on")); break;
             case "mark": try { eye.mark(Color.parseColor(o.optString("c")), Math.max(50, Math.min(3000, o.optInt("ms", 600)))); } catch (IllegalArgumentException ignored) { } break;
             case "close": if (eyes == k) eyes = 0; eye.close(k); break;

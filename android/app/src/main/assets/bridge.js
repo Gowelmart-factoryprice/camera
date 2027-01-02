@@ -68,7 +68,7 @@
     // Scan QC with the phone's own camera, drawn on top of the page in the given rectangle (Eye.java). id = a number of the page, one camera at a time
     if (window.GWEYE) {
       var eye = function (id, w, o) { o = o || {}; o.do = 'eye'; o.n = id; o.go = w; call(o).catch(function () { }); }, last = 0;
-      var at = function (x, y, w, h, o) { o = o || {}; return { x: x, y: y, w: w, h: h, vw: window.innerWidth, r: +o.r || 0, light: !!o.light, shape: !!o.shape, saver: o.saver == null ? undefined : !!o.saver }; };
+      var at = function (x, y, w, h, o) { o = o || {}; return { x: x, y: y, w: w, h: h, vw: window.innerWidth, r: +o.r || 0, light: !!o.light, shape: !!o.shape, saver: o.saver == null ? undefined : !!o.saver, line: o.line == null || isNaN(+o.line) ? undefined : +o.line }; };
       window.GWScanCamApp = {
         v: function () { return 2; },
         looks: 1,      // open and place take a sixth value: { r: round corners, light: the app's own light button, shape: a button that answers with the state 'shape' }
@@ -78,6 +78,7 @@
         light: function (on) { eye(last, 'light', { on: !!on }); },
         saver: function (on) { eye(last, 'saver', { on: !!on }); },      // since 1.6: fewer looks when nothing changes, pause after a minute without a box; states 'pause' and 'go'
         done: function (on) { eye(last, 'done', { on: !!on }); },      // since 1.7: false = something of this box is missing, no rest; true = all is read
+        line: function (y, a, b) { eye(last, 'line', { y: y == null || isNaN(+y) ? -1 : +y, x1: +a || 0, x2: b == null || isNaN(+b) ? 1 : +b }); },      // since 1.8: barcode only, a red line at y (0 to 1 of the picture's height), -1 = off; state 'line' { y, end } when a finger moves it. Since 1.9 also where it begins and ends, 0 to 1 of the width
         mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },
         close: function (id) { eye(id, 'close'); }
       };
