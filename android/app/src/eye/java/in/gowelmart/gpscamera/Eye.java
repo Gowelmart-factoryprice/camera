@@ -692,7 +692,9 @@ final class Eye {
                 i.put("ms", ms).put("read", first).put("all", all).put("w", Math.round(pw)).put("h", Math.round(ph));
                 boolean code = c.length() > 0;
                 blur = (!code || vain > (weak ? 3 : 12)) && blurred(q, cx, cy, cw, ch, turn);
-                boolean soft = blur, missing = vain > (weak ? 3 : 12);
+                // bars can often still be read where small print can't: after two looks that found no print the focus is looked after as if there was no code
+                boolean dull = code && blanks > 1 && blurred(q, cx, cy, cw, ch, turn);
+                boolean soft = blur || dull, missing = dull || vain > (weak ? 3 : 12);
                 // how long a code takes from the moment its bars are sharp in view
                 if (code) codeAt = t0;
                 if (i.optInt("st") > 1) { gone = 0; if (barsAt == 0 && (code || !blurred(q, cx, cy, cw, ch, turn))) barsAt = t0; }
@@ -702,7 +704,7 @@ final class Eye {
                 for (String k : keys) if (imei(k)) n++;
                 if (n > 1) bothAt = t0;
                 boolean sure = n > 0;
-                i.put("af", af).put("blur", soft);
+                i.put("af", af).put("blur", blur);
                 JSONObject m = new JSONObject().put("c", c).put("i", i);
                 if (all && count < took.length) took[count] = first;
                 if (all) count++;
@@ -734,6 +736,7 @@ final class Eye {
         private byte[] pic;
 
         private volatile long lookAt = -99999, labelAt = -9999;      // since when a look at print is at work (-99999 = none), last time a label was read
+        private volatile int blanks;                                  // looks at the whole label in a row that found no print: then the sharpest of more pictures is taken
         private volatile int fineMiss;                                // close looks for the storage that found none
 
         private void pick(ImageProxy q, int cx, int cy, int cw, int ch, int turn) {
@@ -742,7 +745,7 @@ final class Eye {
             if (tries == 0 && now - lookAt < 15000) return;
             // sharp bars without a number yet: print waits a moment, so that the whole phone works for the number
             if (want && tries == 0 && barsAt > 0 && now - codeAt > 3000 && now - barsAt < 300) return;
-            if (want) { want = false; tinyNow = tinyAt; tinyAt = null; tries = barsAt > 0 ? 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
+            if (want) { want = false; tinyNow = tinyAt; tinyAt = null; tries = barsAt > 0 ? blanks > 0 && !weak ? 4 : 2 : 1; best = -1; pic = null; waited = 0; asks = SystemClock.elapsedRealtime(); texts++; }
             if (blur && ++waited < 10 && now - asks < 400) return;      // a moment for the focus, never long: with glare or on a hot phone ten pictures took seconds
             int wx = cx, wy = cy, ww = cw, wh = ch;
             boolean lies = turn % 180 != 0;
@@ -775,7 +778,7 @@ final class Eye {
             for (int r = ch / 8; r < ch * 7 / 8; r += 9) for (int x = cw / 8, k = (cy + r) * row + cx; x < cw * 7 / 8; x += 3) { int v = (d.get(k + x) & 255) - (d.get(k + x + 1) & 255); s += v * v; }
             if (s > best) {
                 best = s;
-                taken = SystemClock.elapsedRealtime();
+                taken = last;      // when this picture came, not when its barcodes were done: the page compares it with the bars before and after
                 ox = ux; oy = uy; fw = uw; fh = uh; atX = goX; atY = goY;
                 if (pic == null || pw != cw || ph != ch) { pic = new byte[cw * ch * 3 / 2]; Arrays.fill(pic, cw * ch, pic.length, (byte) 128); }
                 pw = cw;
@@ -984,14 +987,17 @@ final class Eye {
                     if (g > 3) {
                         seenAt = SystemClock.elapsedRealtime();
                         face = lean;
+                        blanks = 0;
                         if (!strip) { labelAt = seenAt; missing(l, lean); }
                         say.say(l, lean, ms(), false);
                         return;
                     }
+                    android.util.Log.i("GoWelMart", "no print, lean " + lean + " worth " + g + " ms " + ms + (strip ? " strip" : "") + (soft ? " soft" : ""));
                     boolean more = had == null || g > most;
                     JSONArray k = more ? l : had;
                     int z = more ? lean : at;
                     if (i + 1 < ways.length) { full(ways, i + 1, k, Math.max(g, most), z); return; }
+                    if (area != null && !strip) blanks++;
                     if (area != null && !strip) face = miss++ % 2 == 1 ? 0 : new int[]{90, 270, 180}[miss / 2 % 3];      // small print on its side: another direction next time
                     say.say(k, z, ms(), false);
                 });
