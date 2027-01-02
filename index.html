@@ -116,14 +116,14 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   // ---- the position ----
   var GP = [], gw = null, gs = '';
   // positions and photos are matched by the phone's clock (at), whatever it says. A position can carry the satellites' own time, so its age is taken by the clock it fits; more than 10 minutes off = the phone's clock is wrong, not the position old (only fresh ones are asked for)
-  function got(g){ gs = 'granted'; var n = Date.now(), A = [n-g.timestamp, clk().ms-g.timestamp].sort(function(a, b){ return Math.abs(a)-Math.abs(b); })[0]; GP.push({ t:n-(Math.abs(A) < 6e5 ? Math.max(0, A) : 0), y:g.coords.latitude, x:g.coords.longitude, r:g.coords.accuracy }); if (GP.length > 200) GP.shift(); live(); }
+  function got(g){ gs = 'granted'; var n = Date.now(), A = [n-g.timestamp, clk().ms-g.timestamp].sort(function(a, b){ return Math.abs(a)-Math.abs(b); })[0]; GP.push({ t:n-(Math.abs(A) < 6e5 ? Math.max(0, A) : 0), y:g.coords.latitude, x:g.coords.longitude, r:g.coords.accuracy, got:n }); if (GP.length > 200) GP.shift(); live(); }
   // besides the exact position a quick one (phone masts, WiFi) is asked for, so the address can be looked up sooner; the better one replaces it
   function gpsOn(){ if (!navigator.geolocation){ gs = 'denied'; return; } if (gw===null) navigator.geolocation.getCurrentPosition(got, function(){}, { enableHighAccuracy:false, maximumAge:15000, timeout:8000 }); if (gw===null) gw = navigator.geolocation.watchPosition(got, function(e){ gs = e.code===1 ? 'denied' : e.code===2 ? 'off' : 'none'; live(); }, { enableHighAccuracy:true, maximumAge:0, timeout:30000 }); }
   function gpsOff(){ if (gw!==null) navigator.geolocation.clearWatch(gw); gw = null; }
   // ---- location off or not allowed: a card asks for it at once. The question itself is always the browser's or the phone's own; after a tap the phone can also offer to switch location on (Chrome does that only after a tap).
   // Newer Chrome has its own location button, which can also undo an earlier "Block": then that one is used
   var lcK = '', lcS = '', lcN = 0, lcT = 0, lcF = 0, OWN = 'HTMLGeolocationElement' in window && (!IN || 'HTMLGeolocationElement' in parent);      // the Android apps take it out of the main page, because it does nothing there
-  function gpsAgain(){ gpsOff(); gs = ''; GP = []; gpsOn(); live(); }
+  function gpsAgain(){ SH = null; gpsOff(); gs = ''; GP = []; gpsOn(); live(); }
   function lcAsk(then){ if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name:'geolocation' }).then(function(p){ then(p.state); }, function(){ then(''); }); else then(''); }
   function loc(){
     var e = $('lc'), on = (gs==='denied' || gs==='off') && !best(Date.now()) && $('no').hidden && Date.now()-lcN > 6e5; e.hidden = !on; if (!on){ lcK = ''; return; }
@@ -134,6 +134,9 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     if (OWN) $('lco').addEventListener('location', function(v){ if (v.target.position){ gpsAgain(); got(v.target.position); } else { lcF = 1; gpsAgain(); } }); else $('lcb').onclick = gpsAgain;
     $('lcx').onclick = function(){ lcN = Date.now(); loc(); };
   }
+  // SH = place and address as they stood on the moving picture last (pnl). A photo taken within 3 seconds gets just these, nothing is looked up a second time; only a position that came before the camera was opened (t0), or an older rough one, does not count
+  var SH = null;
+  function shown(at){ return SH && at-SH.t < 3000 && SH.g.got >= t0 && (SH.g.r <= 30 || at-SH.g.t <= 30000) ? SH : null; }
   // the best one around the moment of the photo; every second of age counts like 1.5 m, so a walk does not give the place of a minute ago
   function best(ms){ var c = function(g){ return g.r+Math.abs(g.t-ms)*.0015; }; return GP.filter(function(g){ return Math.abs(g.t-ms) <= 60000; }).sort(function(a, b){ return c(a)-c(b); })[0]||null; }
   function gpsAt(ms){ var t0 = Date.now(); if (navigator.geolocation && gs!=='denied' && !GP.some(function(g){ return ms-g.t < 15000; })) navigator.geolocation.getCurrentPosition(got, function(){}, { enableHighAccuracy:true, maximumAge:0, timeout:12000 });      // a phone lying still may have sent none lately
@@ -354,7 +357,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
 
   function shoot(){
     if (!st || $('sh').disabled || !$('v').videoWidth) return; if (vid){ if (rec) recStop(); else recGo(0); return; } $('sh').disabled = true; $('fx').className = ''; void $('fx').offsetWidth; $('fx').className = 'go'; if (navigator.vibrate) navigator.vibrate(20);
-    var s = mom(), w = when(s), q = turned(); snap().then(function(o){ take(o.p, s, w, q, o.fine); return o.fine; }).catch(function(){ toast('The photo did not work. Try again.'); }).then(function(){ $('sh').disabled = !st; });
+    var s = mom(), w = when(s), q = turned(); s.pre = shown(s.at); snap().then(function(o){ take(o.p, s, w, q, o.fine); return o.fine; }).catch(function(){ toast('The photo did not work. Try again.'); }).then(function(){ $('sh').disabled = !st; });
   }
   // to the purchase page: h.x = the photo as it goes on (h.on is called at every step), h.again = the details once more, for the newest three
   function hand(x){ var h = { x:x, b:x.raw.b, u:x.raw.u, on:null, again:function(){ if (x.gone || !x.raw || x.wait) return false; finish(x, 0); return true; }, drop:function(){ x.gone = 1; x.raw = null; RW = RW.filter(function(o){ return o!==x; }); } }; x.on = function(){ if (h.on) h.on(); }; onShot(h); }
@@ -365,19 +368,21 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
     if (IN){ RW.push(x); hand(x); } else { P.forEach(function(o){ if (o.raw && !o.wait){ URL.revokeObjectURL(o.raw.u); o.raw = null; } }); P.unshift(x); trim(); open(x); }
     // the full one takes the place of the first; the screen keeps showing the first until the details are on
     x.fine = fine && fine.then(function(f){ if (f && !x.gone && x.raw){ f.u = x.raw.u; x.raw = f; } });
-    if (x.un) tChk(); gpsAt(s.at).then(function(g){ x.g = g; return finish(x, 1); });
+    if (x.un) tChk(); if (s.pre){ x.g = s.pre.g; finish(x, 1, s.pre); } else gpsAt(s.at).then(function(g){ x.g = g; return finish(x, 1); });
   }
   // a moment that was not checked yet: the answer may come now (6 seconds at most). It counts only if the page was open all the time since
   function sure(x){ if (!x.un || !x.s) return Promise.resolve(); return Promise.resolve(T.ok || x.s.ep!==ep ? 0 : tChk()).then(function(){ var w = when(x.s); if (!w.un){ x.ms = w.ms; x.un = 0; } }); }
+  function look(x){ var p = addr(x.g); return fresh().then(function(){ return mine() && atShop(x.g) ? addr(x.g) : p.then(function(o){ return o.shop && !o.srv || o.e && ways().length ? addr(x.g) : o; }); }); }
   // looks the address up, draws the strip and keeps the photo. first = also save it to the phone by itself, if that is on
-  function finish(x, first){
-    x.wait = 1; if (x.g && !(mine() && atShop(x.g))) x.say = 'Getting the address...'; show(x);
-    // the photo waits 6 seconds at most for the map
-    var mp = x.g ? Promise.race([mapGet(x.g), new Promise(function(ok){ setTimeout(ok, 6000, null); })]) : null;
-    return (x.g ? (function(){ var p = addr(x.g); return fresh().then(function(){ return mine() && atShop(x.g) ? addr(x.g) : p.then(function(o){ return o.shop && !o.srv || o.e && ways().length ? addr(x.g) : o; }); }); })() : Promise.resolve({})).then(function(o){ return Promise.all([mp, x.fine, sure(x)]).then(function(m){ x.map = m[0]; x.name = named(x.ms, '.jpg', x.un); return o; }); }).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||''; x.nr = o.n||''; x.shop = !!o.shop;
+  // pre = what stood on the moving picture at the press: used at once. Was that address one kept from an earlier opening, or are the shops just being asked for, it is checked afterwards, and a photo with an outdated one is made again
+  function finish(x, first, pre){ var chk = pre && (pre.old || mine() && kp);
+    x.wait = 1; if (pre) x.say = 'Putting the details on the photo...'; else if (x.g && !(mine() && atShop(x.g))) x.say = 'Getting the address...'; show(x);
+    // the photo waits 6 seconds at most for the map, 3 when all the rest is there, and not at all when it just failed
+    var mp = pre && !mw && Date.now()-mt < 20000 ? Promise.resolve(mapOn() ? mapHas(x.g) : null) : x.g ? Promise.race([mapGet(x.g), new Promise(function(ok){ setTimeout(ok, pre ? 3000 : 6000, null); })]) : null;
+    return (pre ? Promise.resolve(pre.o) : x.g ? look(x) : Promise.resolve({})).then(function(o){ return Promise.all([mp, x.fine, sure(x)]).then(function(m){ x.map = m[0]; x.name = named(x.ms, '.jpg', x.un); return o; }); }).then(function(o){ if (x.gone || !x.raw) return; x.ad = o.a||''; x.nr = o.n||''; x.shop = !!o.shop;
       x.bad = !x.g || !x.ad ? 1 : 0; x.say = !x.g ? (gs==='denied' ? NOLOC : 'The phone gave no location in time.') : x.ad || o.e+' Position only.'; if (x.un){ x.bad = 1; x.say += ' The time could not be checked (no internet).'; } return under(x); }).then(function(f){
       if (!f || x.gone) return; var old = x.url; x.f = f; x.url = URL.createObjectURL(f); x.wait = 0; x.saved = 0; if (old) setTimeout(function(){ URL.revokeObjectURL(old); }, 1000);
-      if (first && auto() && !IN) down(x, 1); keep(x); show(x); thumb(); if (IN) thin(); }).catch(function(){ if (x.gone) return; x.wait = 0; x.bad = 1; x.say = 'The details could not be put on the photo.'; show(x); });
+      if (first && auto() && !IN) down(x, 1); keep(x); show(x); thumb(); if (IN) thin(); if (chk) look(x).then(function(o){ if (o.a && o.a!==x.ad && !x.gone && !x.wait && x.raw) finish(x, 1); }); }).catch(function(){ if (x.gone) return; x.wait = 0; x.bad = 1; x.say = 'The details could not be put on the photo.'; show(x); });
   }
   // the details stand inside the picture, on a see-through panel at its lower edge; our logo and name come first
   var LOGO = new Image(); LOGO.src = 'logo-192.png';
@@ -404,7 +409,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   function low(W, H){ return Math.round(Math.max(0, (H-W*1.5)/2-W*.02)); }
   // the same panel over the moving picture, in the same place; where the buttons lie over the picture it stands above them
   function pnl(){
-    var c = $('pn'), dpr = Math.min(3, devicePixelRatio||1), W = Math.round(FR.w*dpr), H = Math.round(FR.h*dpr), w = clk(), d = w.ms, g = best(Date.now()), a = $('i2'), yg = young(), ok = g && LA && LA.a && far(LA, g) <= (rec ? 40 : 25) && !(g.r > 200); if (!st || W < 50){ c.hidden = true; return; } c.hidden = false;
+    var c = $('pn'), dpr = Math.min(3, devicePixelRatio||1), W = Math.round(FR.w*dpr), H = Math.round(FR.h*dpr), w = clk(), d = w.ms, g = best(Date.now()), a = $('i2'), yg = young(), ok = g && LA && LA.a && far(LA, g) <= (rec ? 40 : 25) && !(g.r > 200); if (!st || W < 50){ c.hidden = true; return; } c.hidden = false; SH = ok && !rec ? { t:Date.now(), g:g, o:{ a:LA.a, n:LA.n, shop:LA.shop, srv:LA.srv }, old:LA.old } : null;
     // only as high as the panel can get
     var k = Math.min(H, Math.round(Math.min(W, H*1.1)*.75)); if (c.width!==W || c.height!==k){ c.width = W; c.height = k; } var lf = Math.max(FR.lift, low(W, H)/dpr); c.style.bottom = lf+'px'; var q = c.getContext('2d'); q.clearRect(0, 0, W, k); q.save(); q.translate(0, k-H);
     var b = panel(q, { ms:d, un:yg ? 2 : w.un, g:g, ad:ok ? LA.a : '', nr:ok ? LA.n : '', shop:ok && LA.shop, map:g && mapOn() ? mapHas(g) : null, note:mapU && mapOn() && g && !mapHas(g) && !/used up/.test(a.textContent) ? 'Today\'s small maps are used up. New ones from '+again()+'.' : '', msg:ok ? '' : a.textContent, bad:/w/.test(a.className) }, W, H, yg ? 'Checking the time...' : dmy(d)+'   '+(vid ? hms(d) : hm(d)), FR.wide ? FR.wide*dpr : 0); q.restore(); $('zm').style.bottom = Math.round(FR.y+lf+(H-b.y)/dpr+10)+'px';
@@ -557,7 +562,7 @@ button,a.b{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}b
   $('mn').addEventListener('change', function(e){ if (e.target.id==='mo') put('gwcam_map', e.target.checked ? null : '0'); if (e.target.id==='au') put('gwcam_auto', e.target.checked ? '1' : '0'); });
 
   // ---- start; everything rests while the app is not on the screen ----
-  function wake(){ fit(); t0 = Date.now(); mt = 0; LA = null; lt = 0; LT = []; AD.forEach(function(o){ o.ok = 0; }); lcN = 0; tw0 = pn(); tChk(); clock(); camOn(); if (up) gpsOn(); else lcAsk(function(s){ if (s==='granted' && wm) gpsOn(); }); keyAsk(); live(); if (!IN) newer(); }
+  function wake(){ SH = null; fit(); t0 = Date.now(); mt = 0; LA = null; lt = 0; LT = []; AD.forEach(function(o){ o.ok = 0; }); lcN = 0; tw0 = pn(); tChk(); clock(); camOn(); if (up) gpsOn(); else lcAsk(function(s){ if (s==='granted' && wm) gpsOn(); }); keyAsk(); live(); if (!IN) newer(); }
   // an app left open for days gets the new version when it comes back, but never while a photo or the menu is open
   var tag = ''; function newer(){ if (!HOME) return; fetch(location.pathname, { method:'HEAD', cache:'no-store' }).then(function(r){ var e = r.ok && (r.headers.get('last-modified')||r.headers.get('etag')); if (!e) return; if (tag && e!==tag && !document.hidden && !rec && $('vw').hidden && $('mn').hidden && !$('sh').matches(':active') && !P.some(function(x){ return x.wait; })) location.reload(); else if (!tag) tag = e; }).catch(function(){}); }
   document.addEventListener('visibilitychange', function(){ if (document.hidden){ tOff(); camOff(); gpsOff(); } else if (wm) wake(); });
