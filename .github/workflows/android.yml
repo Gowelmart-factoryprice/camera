@@ -16,15 +16,15 @@ jobs:
     timeout-minutes: 20
     outputs: { tests: '${{ steps.tests.outputs.tests }}' }
     steps:
-      # "[only photo]" in the commit message runs just the tests with that word in their name
+      # "[only photo]" in the commit message runs just the tests with that word in their name, "[only mix,order]" those with one of the words
       - id: tests
         env:
           MSG: ${{ github.event.head_commit.message }}
           ALL: >-
             [{"api": 36, "test": "stock"}, {"api": 34, "test": "stock"}, {"api": 36, "test": "stock-update"}, {"api": 36, "test": "purchase-scan", "back": "virtualscene"}, {"api": 34, "test": "warehouse-scan", "back": "virtualscene"}, {"api": 36, "test": "purchase-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-long", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-tiny", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-save", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-office", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-mix", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-order", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-old-mix", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-old-order", "back": "virtualscene", "pic": "label"}, {"api": 34, "test": "warehouse-eye", "back": "virtualscene", "pic": "label"}, {"api": 36, "test": "purchase-link"}, {"api": 36, "test": "purchase-photo"}, {"api": 36, "test": "warehouse-update"}, {"api": 34, "test": "warehouse-link"}, {"api": 34, "test": "warehouse-photo"}, {"api": 34, "test": "purchase-update"}, {"api": 30, "test": "purchase-link"}, {"api": 36, "test": "camera"}]
         run: |
-          W=$(printf '%s' "$MSG" | sed -n 's/.*\[only \([a-z-]*\)\].*/\1/p' | head -1)
-          echo "tests=$(printf '%s' "$ALL" | jq -c --arg w "$W" '[.[]|select(.test|contains($w))]')" >> "$GITHUB_OUTPUT"
+          W=$(printf '%s' "$MSG" | sed -n 's/.*\[only \([a-z,-]*\)\].*/\1/p' | head -1)
+          echo "tests=$(printf '%s' "$ALL" | jq -c --arg w "$W" '($w|split(",")) as $p|[.[]|select(.test as $t|($p|length)==0 or any($p[]; . as $x|$t|contains($x)))]')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
