@@ -20,7 +20,7 @@ One small shell, four apps, for phones where Chrome does not install the pages. 
 
 ## Scan QC with the phone's own camera (Purchase, Warehouse)
 `src/eye`: `Eye.java` shows the camera (CameraX) on top of the page, in the rectangle that the page gives, and reads barcodes with ZXing-C++, the same reader as the page's own. `Read.java` reads print (ML Kit, model inside the app) when the page asks. Nothing is saved or sent, and ML Kit's usage reports are taken out in the manifest. The app only reads; the page decides, makes the sounds and wants every code twice.
-- The page's side: `window.GWScanCamApp` (v, open, place, read, light, saver, mark, close) in `bridge.js`; the answers go to `GWCodesOn`, `GWTextOn`, `GWCamState`. The page's description is in the site's `lib/scan/README.txt`.
+- The page's side: `window.GWScanCamApp` (v, open, place, read, light, saver, done, mark, close) in `bridge.js`; the answers go to `GWCodesOn`, `GWTextOn`, `GWCamState`. The page's description is in the site's `lib/scan/README.txt`.
 - If the camera does not start, the page is told `busy` and uses the web camera. An app that ended twice while opening the camera (`eyeBad<version>`) does not try again until the next version; the same for print (`...t`).
 - A phone that needs more than 260 ms for a full search reads smaller pictures from then on (`calm2`).
 - The IMEI has the finest bars, so it comes first: every second picture is searched only for level Code 128, and while the IMEI is missing, one place with unread bars is looked at again, sharpened (`again`). Only a 15-digit number with the right check digit is taken from that.
