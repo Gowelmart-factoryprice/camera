@@ -208,7 +208,7 @@ final class Eye {
         private float corner;
         private boolean lit, hasLamp;
         private final LifecycleRegistry life = new LifecycleRegistry(this);
-        private final ExecutorService line = Executors.newSingleThreadExecutor();
+        private final ExecutorService work = Executors.newSingleThreadExecutor();
         private final BarcodeReader reader, flat, quick;
         private BarcodeReader every, level;      // for the red line: all kinds of barcodes, in every direction and only level ones
         private final boolean weak = Runtime.getRuntime().availableProcessors() <= 4;
@@ -624,7 +624,7 @@ final class Eye {
             Preview p = b.build();
             read = new ImageAnalysis.Builder().setResolutionSelector(calm ? size(1600, 1200) : size(2560, 1920)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
             count = 0;
-            read.setAnalyzer(line, this::picture);
+            read.setAnalyzer(work, this::picture);
             all.unbindAll();
             p.setSurfaceProvider(view.getSurfaceProvider());
             cam = all.bindToLifecycle(this, way, p, read);
@@ -1250,7 +1250,7 @@ final class Eye {
             return n > 400 && fine < wide * .035;
         }
 
-        private void ready() { line.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }
+        private void ready() { work.execute(() -> print(null, 0, 0, 0, (l, ms) -> { })); }
 
         private long mid() { long[] t = took.clone(); Arrays.sort(t); return t[t.length / 2]; }
 
@@ -1264,7 +1264,7 @@ final class Eye {
             if (Build.VERSION.SDK_INT >= 29 && heat != null) try { ((PowerManager) me.getSystemService(Context.POWER_SERVICE)).removeThermalStatusListener((PowerManager.OnThermalStatusChangedListener) heat); } catch (RuntimeException ignored) { }
             if (all != null) all.unbindAll();
             life.setCurrentState(Lifecycle.State.DESTROYED);
-            line.shutdown();
+            work.shutdown();
             mem.edit().remove(BAD).apply();
             root.removeView(this);
         }
