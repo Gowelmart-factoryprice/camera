@@ -21,9 +21,9 @@ android {
         }
         def qc = '/gowelmart.github.io-gowelmart-smartphone-status-/qc/'
         camera { one(it, 'in.gowelmart.gpscamera', '2', '1.1', '/camera/', 'camera/app/', '') }
-        purchase { one(it, 'in.gowelmart.purchase', '7', '1.6', qc, 'camera/purchase/', 'p') }
+        purchase { one(it, 'in.gowelmart.purchase', '8', '1.7', qc, 'camera/purchase/', 'p') }
         stock { one(it, 'in.gowelmart.stock', '2', '1.1', '/gowelmart.github.io-gowelmart-smartphone-status-/', 'camera/stock/', 's') }
-        warehouse { one(it, 'in.gowelmart.warehouse', '7', '1.6', qc, 'camera/warehouse/', 'q') }
+        warehouse { one(it, 'in.gowelmart.warehouse', '8', '1.7', qc, 'camera/warehouse/', 'q') }
     }
     sourceSets {
         // src/eye = barcodes with the phone's own camera; the other two apps stay small without it

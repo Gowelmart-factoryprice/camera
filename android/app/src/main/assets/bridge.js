@@ -77,6 +77,7 @@
         read: function (id) { eye(id, 'text'); },
         light: function (on) { eye(last, 'light', { on: !!on }); },
         saver: function (on) { eye(last, 'saver', { on: !!on }); },      // since 1.6: fewer looks when nothing changes, pause after a minute without a box; states 'pause' and 'go'
+        done: function (on) { eye(last, 'done', { on: !!on }); },      // since 1.7: false = something of this box is missing, no rest; true = all is read
         mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },
         close: function (id) { eye(id, 'close'); }
       };

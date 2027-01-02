@@ -25,6 +25,7 @@ final class Eye {
     void light(int n, boolean on) { }
 
     void saver(boolean on) { }
+    void done(boolean on) { }
 
     void mark(int colour, int ms) { }
 
