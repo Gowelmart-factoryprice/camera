@@ -50,7 +50,6 @@ import androidx.camera.core.CameraInfo;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.CameraState;
 import androidx.camera.core.FocusMeteringAction;
-import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.Preview;
@@ -277,9 +276,10 @@ final class Eye {
                 if (a != null && view.getWidth() > 0) {
                     // places of the part that the zoom shows: new phones count them in that part, older ones in the whole sensor
                     float z = Build.VERSION.SDK_INT >= 30 && i.getCameraCharacteristic(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null || cam.getCameraInfo().getZoomState().getValue() == null ? 1 : cam.getCameraInfo().getZoomState().getValue().getZoomRatio();
-                    MeteringPoint p = view.getMeteringPointFactory().createPoint(vw * .3f, vh * Math.max(0, line - .06f)), q = view.getMeteringPointFactory().createPoint(vw * .7f, vh * Math.min(1, line + .06f));
+                    int turn = cam.getCameraInfo().getSensorRotationDegrees(getDisplay() == null ? Surface.ROTATION_0 : getDisplay().getRotation());
+                    float[] p = place(vw * .3f, vh * Math.max(0, line - .06f), turn), q = place(vw * .7f, vh * Math.min(1, line + .06f), turn);
                     float aw = a.width() / z, ah = a.height() / z, ox = (a.width() - aw) / 2, oy = (a.height() - ah) / 2;
-                    int x0 = at(ox + aw * Math.min(p.getX(), q.getX()), a.width()), x1 = at(ox + aw * Math.max(p.getX(), q.getX()), a.width()), y0 = at(oy + ah * Math.min(p.getY(), q.getY()), a.height()), y1 = at(oy + ah * Math.max(p.getY(), q.getY()), a.height());
+                    int x0 = at(ox + aw * Math.min(p[0], q[0]), a.width()), x1 = at(ox + aw * Math.max(p[0], q[0]), a.width()), y0 = at(oy + ah * Math.min(p[1], q[1]), a.height()), y1 = at(oy + ah * Math.max(p[1], q[1]), a.height());
                     if (x1 > x0 && y1 > y0) {
                         MeteringRectangle[] m = {new MeteringRectangle(x0, y0, x1 - x0, y1 - y0, MeteringRectangle.METERING_WEIGHT_MAX)};
                         CaptureRequestOptions.Builder o = new CaptureRequestOptions.Builder();
@@ -291,6 +291,18 @@ final class Eye {
                 }
                 if (now) focus(vw / 2f, vh * line, false);
             } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "line: " + e); }
+        }
+
+        /** A point of the rectangle as a place in the camera's own 4:3 picture, 0 to 1. */
+        private float[] place(float x, float y, int turn) {
+            boolean side = turn % 180 != 0;
+            float w = side ? 3 : 4, h = side ? 4 : 3, s = Math.max(vw / w, vh / h), u = .5f + (x - vw / 2f) / (w * s), v = .5f + (y - vh / 2f) / (h * s);
+            switch (Math.floorMod(turn, 360)) {
+                case 90: return new float[]{v, 1 - u};
+                case 180: return new float[]{1 - u, 1 - v};
+                case 270: return new float[]{1 - v, u};
+                default: return new float[]{u, v};
+            }
         }
 
         private int at(float v, int most) { return Math.max(0, Math.min(most - 1, Math.round(v))); }
