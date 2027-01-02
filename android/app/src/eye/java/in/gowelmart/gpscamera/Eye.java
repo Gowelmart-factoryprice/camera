@@ -151,7 +151,7 @@ final class Eye {
         now.setVisibility(seen ? View.VISIBLE : View.INVISIBLE);
         now.hid = !seen;
         if (at.has("saver")) saver(at.optBoolean("saver"));
-        if (at.has("line") && !at.isNull("line")) now.line((float) at.optDouble("line", -1));
+        if (at.has("line") && !at.isNull("line")) now.line((float) at.optDouble("line", -1), now.from, now.to);
         if (!seen) return;
         // what hangs over the page's edge is cut off, the picture itself stays where it is
         FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) now.getLayoutParams(), i = (FrameLayout.LayoutParams) now.in.getLayoutParams();
@@ -183,8 +183,8 @@ final class Eye {
     /** The page tells whether all of the box in view is read: only then the camera rests. */
     void done(boolean on) { if (now != null) now.done(on); }
 
-    /** Barcode only: a red line over the picture at y (0 to 1 of its height), -1 = off. */
-    void line(int n, float y) { if (now != null && now.n == n) now.line(y); }
+    /** Barcode only: a red line over the picture at y (0 to 1 of its height), -1 = off. x1 and x2 = where it begins and ends, 0 to 1 of the width. */
+    void line(int n, float y, float x1, float x2) { if (now != null && now.n == n) now.line(y, x1, x2); }
 
     void light(int n, boolean on) { if (now != null && now.n == n) now.press(on); }
 
@@ -235,17 +235,20 @@ final class Eye {
         private Object heat;
 
         // ---- barcode only: like a laser scanner, one red line that a finger can move ----
-        private volatile float line = -1;
+        private volatile float line = -1, from = 0, to = 1;
         private boolean drags;
         private long lineAt;
 
-        void line(float y) {
+        void line(float y, float x1, float x2) {
             if (drags) return;
+            if (!(x1 >= 0 && x2 <= 1 && x2 - x1 >= .05f)) { x1 = 0; x2 = 1; }
             y = y >= 0 ? Math.max(.04f, Math.min(.96f, y)) : -1;
-            if (y == line) return;
+            if (y == line && x1 == from && x2 == to) return;
+            from = x1;
+            to = x2;
             if (line < 0 || y < 0) { want = false; tries = 0; freshAt = SystemClock.elapsedRealtime(); }
             line = y;
-            top.line(y);
+            top.line(y, x1, x2);
             aimLine(true);
         }
 
@@ -253,7 +256,7 @@ final class Eye {
             if (line < 0 || vh == 0) return;
             long t = SystemClock.elapsedRealtime();
             line = Math.max(.04f, Math.min(.96f, py / vh));
-            top.line(line);
+            top.line(line, from, to);
             if (!end && t - lineAt < 150) return;
             lineAt = t;
             try { told.tell(new JSONObject().put("s", "line").put("y", Math.round(line * 1000) / 1000d).put("end", end)); } catch (JSONException ignored) { }
@@ -277,7 +280,8 @@ final class Eye {
                     // places of the part that the zoom shows: new phones count them in that part, older ones in the whole sensor
                     float z = Build.VERSION.SDK_INT >= 30 && i.getCameraCharacteristic(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null || cam.getCameraInfo().getZoomState().getValue() == null ? 1 : cam.getCameraInfo().getZoomState().getValue().getZoomRatio();
                     int turn = cam.getCameraInfo().getSensorRotationDegrees(getDisplay() == null ? Surface.ROTATION_0 : getDisplay().getRotation());
-                    float[] p = place(vw * .3f, vh * Math.max(0, line - .06f), turn), q = place(vw * .7f, vh * Math.min(1, line + .06f), turn);
+                    float mid = (from + to) / 2, half = Math.min(.2f, (to - from) / 2);
+                    float[] p = place(vw * (mid - half), vh * Math.max(0, line - .06f), turn), q = place(vw * (mid + half), vh * Math.min(1, line + .06f), turn);
                     float aw = a.width() / z, ah = a.height() / z, ox = (a.width() - aw) / 2, oy = (a.height() - ah) / 2;
                     int x0 = at(ox + aw * Math.min(p[0], q[0]), a.width()), x1 = at(ox + aw * Math.max(p[0], q[0]), a.width()), y0 = at(oy + ah * Math.min(p[1], q[1]), a.height()), y1 = at(oy + ah * Math.max(p[1], q[1]), a.height());
                     if (x1 > x0 && y1 > y0) {
@@ -289,7 +293,7 @@ final class Eye {
                         android.util.Log.i("GoWelMart", "line " + line + " focus area " + m[0]);
                     }
                 }
-                if (now) focus(vw / 2f, vh * line, false);
+                if (now) focus(vw * (from + to) / 2, vh * line, false);
             } catch (RuntimeException | LinkageError e) { android.util.Log.w("GoWelMart", "line: " + e); }
         }
 
@@ -759,6 +763,9 @@ final class Eye {
         // ---- every picture, on its own thread ----
         private int reds;
 
+        /** Is the middle of a code over the line? */
+        private boolean on(float x, float x1, float x2) { return x >= x1 - .01f && x <= x2 + .01f; }
+
         /** From where and how high, in points of the upright picture: "half" of its height above and below the line. */
         private int[] belt(float at, float half, int h) {
             int y = Math.max(0, Math.round((at - half) * h)) & ~1;
@@ -805,7 +812,7 @@ final class Eye {
                 last = t0;
                 // in turn: everything in every direction, the quick one, everything level, the quick one
                 int step = seq++ % 4;
-                float pw = side ? ch : cw, ph = side ? cw : ch, at = line;
+                float pw = side ? ch : cw, ph = side ? cw : ch, at = line, x1 = from, x2 = to;
                 boolean red = at >= 0, all = !red && (step == 0 || step == 2 && t0 - tiltAt < 2000);
                 List<BarcodeReader.Result> l;
                 int down = 0, down2 = 0, strip = 0;      // results of the strips around the line lie this much lower in the picture
@@ -819,7 +826,7 @@ final class Eye {
                     down = y[0];
                     strip = l.size();
                     boolean hit = false;
-                    for (BarcodeReader.Result x : l) hit |= x.getPosition().getTopLeft().y + down <= at * uh + 2 && x.getPosition().getBottomLeft().y + down >= at * uh - 2;
+                    for (BarcodeReader.Result x : l) hit |= x.getPosition().getTopLeft().y + down <= at * uh + 2 && x.getPosition().getBottomLeft().y + down >= at * uh - 2 && on((x.getPosition().getTopLeft().x + x.getPosition().getBottomRight().x) / 2f / pw, x1, x2);
                     // upright ones and tall codes: a higher part in every direction, in every third picture
                     if (!hit && reds++ % 3 == 0) {
                         y = belt(at, .3f, uh);
@@ -842,7 +849,7 @@ final class Eye {
                     Point tl = o.getTopLeft(), tr = o.getTopRight(), br = o.getBottomRight(), bl = o.getBottomLeft();
                     if (dy > 0) for (Point y : new Point[]{tl, tr, br, bl}) y.y += dy;
                     JSONArray one = new JSONArray().put(x).put(k).put((tl.x + br.x) / 2f / pw).put((tl.y + br.y) / 2f / ph).put(Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)))).put(corners(tl.x / pw, tl.y / ph, tr.x / pw, tr.y / ph, br.x / pw, br.y / ph, bl.x / pw, bl.y / ph));
-                    if (red && (Math.min(Math.min(tl.y, tr.y), Math.min(bl.y, br.y)) > at * ph + 2 || Math.max(Math.max(tl.y, tr.y), Math.max(bl.y, br.y)) < at * ph - 2)) { far.add(one); continue; }
+                    if (red && (Math.min(Math.min(tl.y, tr.y), Math.min(bl.y, br.y)) > at * ph + 2 || Math.max(Math.max(tl.y, tr.y), Math.max(bl.y, br.y)) < at * ph - 2 || !on((tl.x + br.x) / 2f / pw, x1, x2))) { far.add(one); continue; }
                     c.put(one);
                     angle = Math.round(Math.toDegrees(Math.atan2(tr.y - tl.y, tr.x - tl.x)));
                     keys.add(x);
@@ -894,7 +901,7 @@ final class Eye {
                     top.go(goX, goY);
                     top.show(lines, keys, SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - t0));
                     lamp(i.optInt("m", 255), i.optDouble("g"), i.optInt("st") > 1, red ? good : sure);
-                    watch(soft, good && !missing, red ? .5f : (float) i.optDouble("ax", .5), red ? at : (float) i.optDouble("ay", .5), i.optInt("st") > 1);
+                    watch(soft, good && !missing, red ? (x1 + x2) / 2 : (float) i.optDouble("ax", .5), red ? at : (float) i.optDouble("ay", .5), i.optInt("st") > 1);
                     // a phone that needs long for so many points reads smaller pictures from now on
                     if (slow && !paused) { mem.edit().putBoolean("calm2", true).apply(); try { bind(true); } catch (Exception e) { broke(e); } }
                 });
@@ -1671,9 +1678,9 @@ final class Eye {
             postInvalidateDelayed(920);
         }
 
-        private float red = -1;
+        private float red = -1, x1 = 0, x2 = 1;
 
-        void line(float y) { red = y; if (y >= 0) { words2.clear(); aimAt = -9999; } invalidate(); }
+        void line(float y, float a, float b) { red = y; x1 = a; x2 = b; if (y >= 0) { words2.clear(); aimAt = -9999; } invalidate(); }
 
         void aim(float x, float y) { ax = x; ay = y; ring = Color.WHITE; aimAt = SystemClock.uptimeMillis(); invalidate(); postInvalidateDelayed(2520); }
 
@@ -1713,17 +1720,17 @@ final class Eye {
                 for (float[] q : words2) c.drawRoundRect(q[0] * w + gx - 3 * d, q[1] * h + gy - 3 * d, q[2] * w + gx + 3 * d, q[3] * h + gy + 3 * d, 4 * d, 4 * d, p);
             }
             if (red >= 0) {
-                float y = red * h;
+                float y = red * h, a = x1 * w, b = x2 * w;
                 p.setColor(0x55ff2d2d);
                 p.setStrokeWidth(9 * d);
-                c.drawLine(0, y, w, y, p);
+                c.drawLine(a, y, b, y, p);
                 p.setColor(0xffff2d2d);
                 p.setStrokeWidth(2.5f * d);
-                c.drawLine(0, y, w, y, p);
+                c.drawLine(a, y, b, y, p);
                 // two handles show that it can be moved
                 p.setStyle(Paint.Style.FILL);
-                c.drawRoundRect(-6 * d, y - 16 * d, 12 * d, y + 16 * d, 6 * d, 6 * d, p);
-                c.drawRoundRect(w - 12 * d, y - 16 * d, w + 6 * d, y + 16 * d, 6 * d, 6 * d, p);
+                c.drawRoundRect(a - 6 * d, y - 16 * d, a + (a > 0 ? 6 : 12) * d, y + 16 * d, 6 * d, 6 * d, p);
+                c.drawRoundRect(b - (b < w ? 6 : 12) * d, y - 16 * d, b + 6 * d, y + 16 * d, 6 * d, 6 * d, p);
                 p.setStyle(Paint.Style.STROKE);
             }
             if (t - aimAt < 2500) { p.setColor(ring); p.setStrokeWidth(3 * d); c.drawCircle(ax, ay, 28 * d, p); }

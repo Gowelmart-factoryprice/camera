@@ -78,7 +78,7 @@
         light: function (on) { eye(last, 'light', { on: !!on }); },
         saver: function (on) { eye(last, 'saver', { on: !!on }); },      // since 1.6: fewer looks when nothing changes, pause after a minute without a box; states 'pause' and 'go'
         done: function (on) { eye(last, 'done', { on: !!on }); },      // since 1.7: false = something of this box is missing, no rest; true = all is read
-        line: function (y) { eye(last, 'line', { y: y == null || isNaN(+y) ? -1 : +y }); },      // since 1.8: barcode only, a red line at y (0 to 1 of the picture's height), -1 = off; state 'line' { y, end } when a finger moves it
+        line: function (y, a, b) { eye(last, 'line', { y: y == null || isNaN(+y) ? -1 : +y, x1: +a || 0, x2: b == null || isNaN(+b) ? 1 : +b }); },      // since 1.8: barcode only, a red line at y (0 to 1 of the picture's height), -1 = off; state 'line' { y, end } when a finger moves it. Since 1.9 also where it begins and ends, 0 to 1 of the width
         mark: function (c, ms) { eye(last, 'mark', { c: c, ms: ms || 600 }); },
         close: function (id) { eye(id, 'close'); }
       };
