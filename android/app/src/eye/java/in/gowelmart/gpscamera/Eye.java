@@ -752,7 +752,7 @@ final class Eye {
                 }
             });
             in.setOnTouchListener((v, e) -> { touchedAt = SystemClock.elapsedRealtime(); two.onTouchEvent(e); if (!two.isInProgress()) one.onTouchEvent(e);
-                if (drags && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { drags = false; drag(line * vh, true); }
+                if (drags && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { drags = false; drag(e.getActionMasked() == MotionEvent.ACTION_UP ? e.getY() : line * vh, true); }
                 return true; });
         }
 
